@@ -1,0 +1,13 @@
+name: badminton_queue
+description: Pure-Dart scheduling and billing engine for CourtQueue.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.0.0
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^4.0.0
+dependencies:
+  flutter_test:
+    sdk: flutter
+  material_ui: ^1.12.0
