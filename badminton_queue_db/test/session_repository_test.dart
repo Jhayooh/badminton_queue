@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:drift/native.dart';
@@ -218,6 +219,64 @@ void main() {
       expect(await db.select(db.sessionEvents).get(), hasLength(3));
     });
 
+    test('a membership can only be changed through its own session', () async {
+      await create();
+      await create(cmdId: 'create-other', id: 'other');
+      await add();
+      await sessions.addPlayer(
+        cmdId: 'add-other',
+        sessionId: 'other',
+        membershipId: 'other-member',
+        playerId: 'player',
+        now: start,
+      );
+
+      await expectLater(
+        sessions.setPlayerStatus(
+          cmdId: 'arrival',
+          sessionId: 'other',
+          membershipId: 'member',
+          status: AttendanceStatus.present,
+          now: start,
+        ),
+        throwsStateError,
+      );
+      expect((await sessions.watchSession('other').first)?.version, 2);
+      expect(await db.select(db.sessionEvents).get(), hasLength(4));
+
+      await status('arrival', AttendanceStatus.present, start);
+      expect((await sessions.watchSession('session').first)?.version, 3);
+      expect(
+        (await sessions.watchRoster('session').first).single.everPresent,
+        isTrue,
+      );
+      expect(
+        (await sessions.watchRoster('other').first).single.everPresent,
+        isFalse,
+      );
+    });
+
+    test('returning after departure starts a fresh wait', () async {
+      await create();
+      await add();
+      final playing = start.add(const Duration(minutes: 10));
+      final departure = start.add(const Duration(minutes: 20));
+      final returned = start.add(const Duration(minutes: 30));
+
+      await status('arrive', AttendanceStatus.present, start);
+      await status('play', AttendanceStatus.playing, playing);
+      await status('leave', AttendanceStatus.departed, departure);
+      await status('return', AttendanceStatus.waiting, returned);
+      await status('still-present', AttendanceStatus.present, end);
+
+      final member = (await sessions.watchRoster('session').first).single;
+      expect(member.actualArrivalAt, start.millisecondsSinceEpoch);
+      expect(member.actualDepartureAt, departure.millisecondsSinceEpoch);
+      expect(member.waitingSince, returned.millisecondsSinceEpoch);
+      expect(member.everPresent, isTrue);
+      expect((await sessions.watchSession('session').first)?.version, 7);
+    });
+
     test(
       'FK failures roll back and failed command IDs can be retried',
       () async {
@@ -274,8 +333,12 @@ void main() {
 
   for (final version in [1, 2]) {
     test('migrates schema v$version with existing player data', () async {
+      final directory = await Directory.systemTemp.createTemp('courtqueue-');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/legacy.sqlite');
       final legacy = CourtQueueDatabase(
-        NativeDatabase.memory(
+        NativeDatabase(
+          file,
           setup: (sqlite) {
             sqlite.execute('''
           CREATE TABLE players (
@@ -297,7 +360,10 @@ void main() {
           },
         ),
       );
-      addTearDown(legacy.close);
+      var legacyClosed = false;
+      addTearDown(() async {
+        if (!legacyClosed) await legacy.close();
+      });
       final legacyPlayers = PlayerRepository(legacy);
       expect(
         await legacyPlayers.watchPlayer('legacy').first,
@@ -309,10 +375,11 @@ void main() {
         ),
       );
       if (version == 2) {
-        expect(
-          (await legacy.select(legacy.playerProfileCommands).getSingle()).cmdId,
-          'legacy-command',
+        await legacyPlayers.deletePlayer(
+          cmdId: 'legacy-command',
+          playerId: 'legacy',
         );
+        expect(await legacyPlayers.watchPlayer('legacy').first, isNotNull);
       }
       final legacySessions = SessionRepository(legacy);
       await legacySessions.createSession(
@@ -330,6 +397,22 @@ void main() {
       );
       expect(
         (await legacySessions.watchRoster('new').first).single.playerId,
+        'legacy',
+      );
+      await legacy.close();
+      legacyClosed = true;
+
+      final reopened = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      final reopenedSessions = SessionRepository(reopened);
+      await reopenedSessions.deleteSession(
+        cmdId: 'add',
+        sessionId: 'new',
+        now: end,
+      );
+      expect((await reopenedSessions.watchSession('new').first)?.version, 2);
+      expect(
+        (await reopenedSessions.watchRoster('new').first).single.playerId,
         'legacy',
       );
     });
