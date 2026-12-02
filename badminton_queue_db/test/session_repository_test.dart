@@ -155,6 +155,21 @@ void main() {
       );
       expect((await next())!.players.single.id, 'a-member');
 
+      await sessions.removePlayer(
+        cmdId: 'remove-other',
+        sessionId: 'session',
+        membershipId: 'a-member',
+        now: start,
+      );
+      expect((await next())!.players, isEmpty);
+
+      await add(cmdId: 'restore', id: 'replacement-id');
+      final restored = (await next())!.players.single;
+      expect(restored.id, 'member');
+      expect(restored.name, 'Abby');
+      expect(restored.status, PlayerStatus.expected);
+      expect(restored.waitingSince, isNull);
+
       await sessions.updateSession(
         cmdId: 'update-duration',
         sessionId: 'session',
