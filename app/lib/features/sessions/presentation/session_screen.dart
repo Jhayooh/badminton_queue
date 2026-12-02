@@ -1,0 +1,78 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../domain/session_providers.dart';
+import 'session_dialog.dart';
+import 'session_end.dart';
+
+class SessionScreen extends ConsumerWidget {
+  const SessionScreen({super.key, required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider(id));
+    return Scaffold(
+      appBar: AppBar(title: Text(session.value?.name ?? 'Session')),
+      body: session.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(sessionProvider(id)),
+            child: const Text('Could not load session. Retry'),
+          ),
+        ),
+        data: (row) {
+          if (row == null) {
+            return const Center(child: Text('Session not found.'));
+          }
+          final end = DateTime.fromMillisecondsSinceEpoch(row.plannedEndAt);
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ListTile(
+                title: const Text('Planned end'),
+                subtitle: Text(formatSessionEnd(context, end)),
+              ),
+              ListTile(
+                title: const Text('Default match duration'),
+                subtitle: Text('${row.defaultMatchDurationMinutes} min'),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => showDialog<bool>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => SessionDialog(existing: row),
+                    ),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit session'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final deleted = await showDialog<bool>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) =>
+                            SessionDialog(existing: row, delete: true),
+                      );
+                      if (deleted == true && context.mounted) context.pop();
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete session'),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
