@@ -116,11 +116,10 @@ class SessionCommands extends Notifier<void> {
     DateTime? departure,
   ) async {
     final repository = await ref.read(sessionRepositoryProvider.future);
-    await repository.updateExpectedTimes(
+    await repository.updateExpectedDeparture(
       cmdId: _uuid.v4(),
       sessionId: member.sessionId,
       membershipId: member.id,
-      expectedArrivalAt: _utcTime(member.expectedArrivalAt),
       expectedDepartureAt: departure?.toUtc(),
       now: DateTime.now().toUtc(),
     );

@@ -203,7 +203,7 @@ void main() {
     expect(departed.everPresent, isTrue);
   });
 
-  testWidgets('sets and clears expected departure while retaining arrival', (
+  testWidgets('departure saves preserve intervening arrival edits', (
     tester,
   ) async {
     final db = await _open(tester);
@@ -222,6 +222,16 @@ void main() {
 
     await _rosterAction(tester, 'Edit expected departure');
     await _tap(tester, 'OK');
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+    final updatedArrival = now.add(const Duration(minutes: 15));
+    await SessionRepository(db).updateExpectedTimes(
+      cmdId: 'intervening-arrival-edit',
+      sessionId: session.id,
+      membershipId: 'member',
+      expectedArrivalAt: updatedArrival,
+      now: now,
+    );
+    await tester.pumpAndSettle();
     await _tap(tester, 'OK');
     final member = await roster.getSingle();
     final plannedEnd = DateTime.fromMillisecondsSinceEpoch(
@@ -233,7 +243,7 @@ void main() {
           plannedEnd.second * 1000 -
           plannedEnd.millisecond,
     );
-    expect(member.expectedArrivalAt, now.millisecondsSinceEpoch);
+    expect(member.expectedArrivalAt, updatedArrival.millisecondsSinceEpoch);
     expect(find.textContaining('Expected departure ·'), findsOneWidget);
 
     await _rosterAction(tester, 'Clear expected departure');
