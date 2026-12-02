@@ -65,4 +65,34 @@ void main() {
     await expectLater(container.read(databaseProvider.future), throwsException);
     expect(container.read(databaseProvider).hasError, isTrue);
   });
+
+  test('a directory lookup failure reaches database consumers', () async {
+    final failure = StateError('Application support directory unavailable');
+    final container = ProviderContainer.test(
+      overrides: [
+        databaseDirectoryProvider.overrideWith((ref) async => throw failure),
+      ],
+    );
+
+    await expectLater(
+      container.read(databaseProvider.future),
+      throwsA(same(failure)),
+    );
+    expect(container.read(databaseProvider).error, same(failure));
+  });
+
+  test('a failed SQLite open preserves an unreadable database file', () async {
+    final directory = await Directory.systemTemp.createTemp('court_queue');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File.fromUri(directory.uri.resolve('court_queue.sqlite'));
+    final originalBytes = List<int>.filled(512, 65);
+    await file.writeAsBytes(originalBytes);
+    final container = ProviderContainer.test(
+      overrides: [databaseDirectoryProvider.overrideWith((ref) => directory)],
+    );
+
+    await expectLater(container.read(databaseProvider.future), throwsException);
+    expect(container.read(databaseProvider).hasError, isTrue);
+    expect(await file.readAsBytes(), originalBytes);
+  });
 }
