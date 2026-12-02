@@ -73,6 +73,15 @@ void main() {
       findsOneWidget,
     );
     expect(await db.select(db.sessions).get(), isEmpty);
+
+    await tester.enterText(_field('Session name'), 'Friday doubles');
+    await tester.enterText(_field('Default match duration (minutes)'), '1.5');
+    await _tap(tester, 'Save');
+    expect(
+      find.text('Enter a positive whole number of minutes.'),
+      findsOneWidget,
+    );
+    expect(await db.select(db.sessions).get(), isEmpty);
   });
 
   testWidgets('creates, navigates, edits and confirms deletion in SQLite', (
@@ -88,6 +97,11 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Friday doubles'), findsOneWidget);
     expect(find.text('15 min'), findsOneWidget);
     final original = await db.select(db.sessions).getSingle();
+    expect(original.defaultMatchDurationMinutes, 15);
+    expect(
+      original.plannedEndAt - original.plannedStartAt,
+      const Duration(hours: 2).inMilliseconds,
+    );
 
     await _tap(tester, 'Edit session');
     await tester.enterText(_field('Session name'), 'Evening doubles');
@@ -130,6 +144,41 @@ void main() {
     await _tap(tester, 'Delete');
     expect(find.text('No sessions yet.'), findsOneWidget);
     expect((await db.select(db.sessions).getSingle()).deletedAt, isNotNull);
+
+    final context = tester.element(find.byType(CourtQueueApp));
+    final router = ProviderScope.containerOf(context).read(routerProvider);
+    router.go('/sessions/${original.id}');
+    await tester.pumpAndSettle();
+    expect(find.text('Session not found.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('No sessions yet.'), findsOneWidget);
+  });
+
+  testWidgets('stale delete confirmation surfaces the repository guard', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Friday doubles');
+    await _tap(tester, 'Save');
+    final original = await db.select(db.sessions).getSingle();
+    await _tap(tester, 'Friday doubles');
+    await _tap(tester, 'Delete session');
+
+    await SessionRepository(db).deleteSession(
+      cmdId: 'external-delete',
+      sessionId: original.id,
+      now: DateTime.now().toUtc(),
+    );
+    final deleted = await db.select(db.sessions).getSingle();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Delete');
+
+    expect(find.text('Could not delete session.'), findsOneWidget);
+    expect(await db.select(db.sessions).getSingle(), deleted);
+    await _tap(tester, 'Cancel');
+    expect(find.text('Session not found.'), findsOneWidget);
   });
 
   testWidgets('failed create, edit and delete stay open without a UI update', (
