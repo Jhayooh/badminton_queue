@@ -25,6 +25,12 @@ final sessionProvider = StreamProvider.autoDispose.family<Session?, String>((
   yield* repository.watchSession(id);
 }, retry: (_, _) => null);
 
+final rosterProvider = StreamProvider.autoDispose
+    .family<List<PlayerSession>, String>((ref, sessionId) async* {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      yield* repository.watchRoster(sessionId);
+    }, retry: (_, _) => null);
+
 final sessionCommandsProvider = NotifierProvider<SessionCommands, void>(
   SessionCommands.new,
 );
@@ -76,6 +82,46 @@ class SessionCommands extends Notifier<void> {
     await repository.deleteSession(
       cmdId: _uuid.v4(),
       sessionId: id,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
+  Future<void> addPlayer(String sessionId, String playerId) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.addPlayer(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      membershipId: _uuid.v4(),
+      playerId: playerId,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
+  Future<void> setAttendance(
+    PlayerSession member,
+    AttendanceStatus status,
+  ) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.setPlayerStatus(
+      cmdId: _uuid.v4(),
+      sessionId: member.sessionId,
+      membershipId: member.id,
+      status: status,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
+  Future<void> setExpectedDeparture(
+    PlayerSession member,
+    DateTime? departure,
+  ) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.updateExpectedTimes(
+      cmdId: _uuid.v4(),
+      sessionId: member.sessionId,
+      membershipId: member.id,
+      expectedArrivalAt: _utcTime(member.expectedArrivalAt),
+      expectedDepartureAt: departure?.toUtc(),
       now: DateTime.now().toUtc(),
     );
   }

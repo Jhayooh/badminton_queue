@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../domain/session_providers.dart';
 import 'session_dialog.dart';
 import 'session_end.dart';
+import 'session_roster.dart';
 
 class SessionScreen extends ConsumerWidget {
   const SessionScreen({super.key, required this.id});
@@ -69,6 +70,8 @@ class SessionScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              const Divider(height: 32),
+              SessionRoster(sessionId: id, plannedEnd: end),
             ],
           );
         },
