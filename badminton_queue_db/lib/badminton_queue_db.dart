@@ -29,6 +29,13 @@ class PlayerProfileCommands extends Table {
   Set<Column<Object>> get primaryKey => {cmdId};
 }
 
+class AppliedCommands extends Table {
+  TextColumn get cmdId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {cmdId};
+}
+
 class Sessions extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
@@ -48,7 +55,8 @@ class Sessions extends Table {
   List<String> get customConstraints => [
     'CHECK (default_match_duration_minutes > 0)',
     'CHECK (planned_end_at > planned_start_at)',
-    'CHECK (actual_end_at IS NULL OR actual_end_at >= actual_start_at)',
+    'CHECK (actual_end_at IS NULL OR '
+        '(actual_start_at IS NOT NULL AND actual_end_at >= actual_start_at))',
   ];
 }
 
@@ -89,6 +97,7 @@ class SessionEvents extends Table {
   tables: [
     Players,
     PlayerProfileCommands,
+    AppliedCommands,
     Sessions,
     PlayerSessions,
     SessionEvents,
@@ -98,7 +107,7 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -109,10 +118,36 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.createTable(playerSessions);
         await migrator.createTable(sessionEvents);
       }
+      if (from < 4) {
+        await migrator.createTable(appliedCommands);
+        await customStatement('''
+          INSERT INTO applied_commands (cmd_id)
+          SELECT cmd_id FROM player_profile_commands
+          UNION SELECT cmd_id FROM session_events
+        ''');
+      }
+      if (from == 3) {
+        // Preserve existing rows while enforcing the new constraint on writes.
+        await _protectLegacySessionTiming('insert', 'INSERT');
+        await _protectLegacySessionTiming(
+          'update',
+          'UPDATE OF actual_start_at, actual_end_at',
+        );
+      }
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
     },
   );
+
+  Future<void> _protectLegacySessionTiming(String name, String operation) =>
+      customStatement('''
+      CREATE TRIGGER sessions_require_actual_start_on_$name
+      BEFORE $operation ON sessions
+      WHEN NEW.actual_end_at IS NOT NULL AND NEW.actual_start_at IS NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'Actual end requires an actual start');
+      END
+    ''');
 }
