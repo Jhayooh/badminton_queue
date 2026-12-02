@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../badminton_queue_db.dart';
+import 'applied_commands.dart';
 
 class PlayerRepository {
   const PlayerRepository(this._db);
@@ -46,13 +47,11 @@ class PlayerRepository {
 
   Future<void> _runCommand(String cmdId, Future<void> Function() action) =>
       _db.transaction(() async {
-        final applied = await _db
+        if (!await claimCommand(_db, cmdId)) return;
+        await action();
+        await _db
             .into(_db.playerProfileCommands)
-            .insertReturningOrNull(
-              PlayerProfileCommandsCompanion.insert(cmdId: cmdId),
-              mode: InsertMode.insertOrIgnore,
-            );
-        if (applied != null) await action();
+            .insert(PlayerProfileCommandsCompanion.insert(cmdId: cmdId));
       });
 
   void _validateSkill(int skillLevel) {
