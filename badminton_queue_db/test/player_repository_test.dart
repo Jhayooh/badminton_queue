@@ -86,6 +86,42 @@ void main() {
     expect(await repository.watchPlayers().first, isEmpty);
   });
 
+  test('a duplicate player insert leaves its command ID available', () async {
+    final repository = openMemoryRepository();
+    await repository.createPlayer(cmdId: 'create', player: player);
+
+    final second = player.copyWith(id: '00000000-0000-4000-8000-000000000002');
+    await expectLater(
+      repository.createPlayer(cmdId: 'create-second', player: player),
+      throwsA(isA<SqliteException>()),
+    );
+    expect(await repository.watchPlayers().first, [player]);
+
+    await repository.createPlayer(cmdId: 'create-second', player: second);
+    expect(await repository.watchPlayers().first, [player, second]);
+  });
+
+  test('missing profile commands can be retried after creation', () async {
+    final repository = openMemoryRepository();
+    final edited = player.copyWith(name: 'Al');
+
+    await expectLater(
+      repository.updatePlayer(cmdId: 'update', player: edited),
+      throwsStateError,
+    );
+    await expectLater(
+      repository.deletePlayer(cmdId: 'delete', playerId: player.id),
+      throwsStateError,
+    );
+
+    await repository.createPlayer(cmdId: 'create', player: player);
+    await repository.updatePlayer(cmdId: 'update', player: edited);
+    expect(await repository.watchPlayer(player.id).first, edited);
+
+    await repository.deletePlayer(cmdId: 'delete', playerId: player.id);
+    expect(await repository.watchPlayer(player.id).first, isNull);
+  });
+
   test(
     'migration preserves v1 profiles and command IDs survive reopening',
     () async {
