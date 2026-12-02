@@ -12,35 +12,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [badminton_queue, badminton_queue_db]
+        include:
+          - package: badminton_queue
+            directory: .
+          - package: badminton_queue_db
+            directory: badminton_queue_db
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: dart-lang/setup-dart@v1
 
-      - name: Skip if package does not exist yet
-        id: exists
-        run: |
-          if [ -f "${{ matrix.package }}/pubspec.yaml" ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "Package ${{ matrix.package }} not found, skipping."
-          fi
-
       - name: Install dependencies
-        if: steps.exists.outputs.found == 'true'
-        working-directory: ${{ matrix.package }}
         run: dart pub get
 
       - name: Analyze
-        if: steps.exists.outputs.found == 'true'
-        working-directory: ${{ matrix.package }}
         run: dart analyze --fatal-infos
 
       - name: Test
-        if: steps.exists.outputs.found == 'true'
-        working-directory: ${{ matrix.package }}
         run: dart test
 
   flutter:
