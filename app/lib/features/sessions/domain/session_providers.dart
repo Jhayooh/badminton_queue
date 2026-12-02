@@ -25,6 +25,12 @@ final sessionProvider = StreamProvider.autoDispose.family<Session?, String>((
   yield* repository.watchSession(id);
 }, retry: (_, _) => null);
 
+final sessionStateProvider = StreamProvider.autoDispose
+    .family<SessionState?, String>((ref, id) async* {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      yield* repository.watchSessionState(id);
+    }, retry: (_, _) => null);
+
 final sessionCommandsProvider = NotifierProvider<SessionCommands, void>(
   SessionCommands.new,
 );
