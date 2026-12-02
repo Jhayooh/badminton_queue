@@ -74,7 +74,7 @@ Work **one phase at a time**. Do not start a later phase's work until the user a
 |---|---|---|
 | 0 | Engine core, rules, ExpenseCalculator, PaymentLedger | done |
 | 1 | Dynamic scheduling | done |
-| 2 | Drift DB package: tables, indexes, migrations, DAOs, repos, transactional ops, row→SessionState mapper, DB tests | next |
+| 2 | Drift DB package: tables, indexes, migrations, DAOs, repos, transactional ops, row→SessionState mapper, DB tests | done |
 | 3 | App shell: Riverpod, GoRouter, session/player CRUD, queue | |
 | 4 | Live matches: timers, completion, overtime, restart recovery | |
 | 5 | Expenses and payments UI, finalization | |
