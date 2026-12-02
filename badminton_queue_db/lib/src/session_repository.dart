@@ -1,0 +1,310 @@
+import 'package:drift/drift.dart';
+
+import '../badminton_queue_db.dart';
+
+class SessionRepository {
+  const SessionRepository(this._db);
+
+  final CourtQueueDatabase _db;
+
+  Stream<List<Session>> watchSessions() =>
+      (_db.select(_db.sessions)
+            ..where((row) => row.deletedAt.isNull())
+            ..orderBy([
+              (row) => OrderingTerm.desc(row.plannedStartAt),
+              (row) => OrderingTerm.asc(row.id),
+            ]))
+          .watch();
+
+  Stream<Session?> watchSession(String sessionId) =>
+      _session(sessionId).watchSingleOrNull();
+
+  /// Reads retained memberships, including those of a deleted session.
+  /// Set [includeRemoved] to include players removed from the roster.
+  Stream<List<PlayerSession>> watchRoster(
+    String sessionId, {
+    bool includeRemoved = false,
+  }) {
+    final query = _db.select(_db.playerSessions)
+      ..where((row) {
+        final inSession = row.sessionId.equals(sessionId);
+        return includeRemoved ? inSession : inSession & row.removedAt.isNull();
+      })
+      ..orderBy([(row) => OrderingTerm.asc(row.id)]);
+    return query.watch();
+  }
+
+  Future<void> createSession({
+    required String cmdId,
+    required String sessionId,
+    required SessionDetails details,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.createSession,
+    now,
+    () async {
+      await _db
+          .into(_db.sessions)
+          .insert(_details(details).copyWith(id: Value(sessionId)));
+    },
+  );
+
+  Future<void> updateSession({
+    required String cmdId,
+    required String sessionId,
+    required SessionDetails details,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.updateSession,
+    now,
+    () async {
+      await _writeSession(sessionId, _details(details));
+    },
+  );
+
+  Future<void> deleteSession({
+    required String cmdId,
+    required String sessionId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.deleteSession,
+    now,
+    () async {
+      await _writeSession(
+        sessionId,
+        SessionsCompanion(deletedAt: Value(now.millisecondsSinceEpoch)),
+      );
+    },
+  );
+
+  /// Restores a removed membership with its original ID and attendance history.
+  Future<void> addPlayer({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required String playerId,
+    required DateTime now,
+    DateTime? expectedArrivalAt,
+    DateTime? expectedDepartureAt,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.addPlayer,
+    now,
+    () async {
+      final memberships = _db.playerSessions;
+      final existing =
+          await (_db.select(memberships)..where(
+                (row) =>
+                    row.sessionId.equals(sessionId) &
+                    row.playerId.equals(playerId),
+              ))
+              .getSingleOrNull();
+      final timing = _expectedTimes(expectedArrivalAt, expectedDepartureAt);
+      if (existing == null) {
+        await _db
+            .into(memberships)
+            .insert(
+              timing.copyWith(
+                id: Value(membershipId),
+                sessionId: Value(sessionId),
+                playerId: Value(playerId),
+                status: const Value(AttendanceStatus.expected),
+              ),
+            );
+      } else {
+        if (existing.removedAt == null) {
+          throw StateError('Player $playerId is already on the roster');
+        }
+        await _writeMember(
+          sessionId,
+          existing.id,
+          timing.copyWith(
+            status: const Value(AttendanceStatus.expected),
+            removedAt: const Value(null),
+            waitingSince: const Value(null),
+          ),
+        );
+      }
+    },
+  );
+
+  Future<void> updateExpectedTimes({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required DateTime now,
+    DateTime? expectedArrivalAt,
+    DateTime? expectedDepartureAt,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.updateExpectedTimes,
+    now,
+    () async {
+      await _requireMember(sessionId, membershipId);
+      await _writeMember(
+        sessionId,
+        membershipId,
+        _expectedTimes(expectedArrivalAt, expectedDepartureAt),
+      );
+    },
+  );
+
+  Future<void> setPlayerStatus({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required AttendanceStatus status,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.setPlayerStatus,
+    now,
+    () async {
+      final member = await _requireMember(sessionId, membershipId);
+      final at = now.millisecondsSinceEpoch;
+      await _writeMember(
+        sessionId,
+        membershipId,
+        PlayerSessionsCompanion(
+          status: Value(status),
+          everPresent: Value(member.everPresent || status.isPresent),
+          actualArrivalAt: Value(
+            member.actualArrivalAt ?? (status.isPresent ? at : null),
+          ),
+          actualDepartureAt:
+              status == AttendanceStatus.departed &&
+                  member.status != AttendanceStatus.departed
+              ? Value(at)
+              : const Value.absent(),
+          waitingSince: Value(
+            status.isWaiting ? member.waitingSince ?? at : null,
+          ),
+        ),
+      );
+    },
+  );
+
+  Future<void> removePlayer({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.removePlayer,
+    now,
+    () async {
+      await _requireMember(sessionId, membershipId);
+      await _writeMember(
+        sessionId,
+        membershipId,
+        PlayerSessionsCompanion(
+          removedAt: Value(now.millisecondsSinceEpoch),
+          waitingSince: const Value(null),
+        ),
+      );
+    },
+  );
+
+  SimpleSelectStatement<$SessionsTable, Session> _session(String id) =>
+      _db.select(_db.sessions)
+        ..where((row) => row.id.equals(id) & row.deletedAt.isNull());
+
+  Future<void> _writeSession(String id, SessionsCompanion changes) async {
+    await (_db.update(
+      _db.sessions,
+    )..where((row) => row.id.equals(id))).write(changes);
+  }
+
+  Future<PlayerSession> _requireMember(String sessionId, String id) async {
+    final row =
+        await (_db.select(_db.playerSessions)..where(
+              (row) =>
+                  row.sessionId.equals(sessionId) &
+                  row.id.equals(id) &
+                  row.removedAt.isNull(),
+            ))
+            .getSingleOrNull();
+    if (row == null) {
+      throw StateError('Membership $id is missing from session $sessionId');
+    }
+    return row;
+  }
+
+  Future<void> _writeMember(
+    String sessionId,
+    String id,
+    PlayerSessionsCompanion changes,
+  ) async {
+    await (_db.update(_db.playerSessions)
+          ..where((row) => row.sessionId.equals(sessionId) & row.id.equals(id)))
+        .write(changes);
+  }
+
+  Future<void> _runCommand(
+    String cmdId,
+    String sessionId,
+    SessionCommandKind kind,
+    DateTime now,
+    Future<void> Function() action,
+  ) => _db.transaction(() async {
+    final events = _db.sessionEvents;
+    final applied = await (_db.select(
+      events,
+    )..where((row) => row.cmdId.equals(cmdId))).getSingleOrNull();
+    if (applied != null) return;
+
+    if (kind != SessionCommandKind.createSession) {
+      final session = await _session(sessionId).getSingleOrNull();
+      if (session == null) {
+        throw StateError('Session $sessionId does not exist');
+      }
+      await action();
+      await _writeSession(
+        sessionId,
+        SessionsCompanion(version: Value(session.version + 1)),
+      );
+    } else {
+      await action();
+    }
+
+    await _db
+        .into(events)
+        .insert(
+          SessionEventsCompanion.insert(
+            cmdId: cmdId,
+            sessionId: sessionId,
+            kind: kind,
+            occurredAt: now.millisecondsSinceEpoch,
+          ),
+        );
+  });
+
+  SessionsCompanion _details(SessionDetails details) => SessionsCompanion(
+    name: Value(details.name),
+    status: Value(details.status),
+    plannedStartAt: Value(details.plannedStartAt.millisecondsSinceEpoch),
+    plannedEndAt: Value(details.plannedEndAt.millisecondsSinceEpoch),
+    actualStartAt: Value(details.actualStartAt?.millisecondsSinceEpoch),
+    actualEndAt: Value(details.actualEndAt?.millisecondsSinceEpoch),
+    defaultMatchDurationMinutes: Value(details.defaultMatchDurationMinutes),
+  );
+
+  PlayerSessionsCompanion _expectedTimes(
+    DateTime? arrival,
+    DateTime? departure,
+  ) => PlayerSessionsCompanion(
+    expectedArrivalAt: Value(arrival?.millisecondsSinceEpoch),
+    expectedDepartureAt: Value(departure?.millisecondsSinceEpoch),
+  );
+}
