@@ -215,6 +215,32 @@ class SessionRepository {
     },
   );
 
+  /// Sets or clears expected departure while preserving the stored arrival.
+  Future<void> updateExpectedDeparture({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required DateTime? expectedDepartureAt,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.updateExpectedTimes,
+    now,
+    () async {
+      await _requireMember(sessionId, membershipId);
+      await _writeMember(
+        sessionId,
+        membershipId,
+        PlayerSessionsCompanion(
+          expectedDepartureAt: Value(
+            expectedDepartureAt?.millisecondsSinceEpoch,
+          ),
+        ),
+      );
+    },
+  );
+
   Future<void> setPlayerStatus({
     required String cmdId,
     required String sessionId,

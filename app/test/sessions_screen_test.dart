@@ -1,4 +1,5 @@
 import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:court_queue/features/players/domain/player_providers.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
 // ignore: deprecated_member_use
@@ -25,6 +26,9 @@ Future<CourtQueueDatabase> _open(WidgetTester tester) async {
         sessionRepositoryProvider.overrideWith(
           (ref) => SessionRepository(database),
         ),
+        playerRepositoryProvider.overrideWith(
+          (ref) => PlayerRepository(database),
+        ),
       ],
       child: const CourtQueueApp(),
     ),
@@ -36,6 +40,38 @@ Future<CourtQueueDatabase> _open(WidgetTester tester) async {
 Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
   await tester.pumpAndSettle();
+}
+
+Future<Session> _openRoster(WidgetTester tester, CourtQueueDatabase db) async {
+  final now = DateTime.now().toUtc();
+  await SessionRepository(db).createSession(
+    cmdId: 'seed-session',
+    sessionId: 'session',
+    details: SessionDetails(
+      name: 'Friday doubles',
+      plannedStartAt: now,
+      plannedEndAt: now.add(const Duration(hours: 2)),
+      defaultMatchDurationMinutes: 15,
+    ),
+    now: now,
+  );
+  await PlayerRepository(db).createPlayer(
+    cmdId: 'seed-player',
+    player: const Player(id: 'alex', name: 'Alex', skillLevel: 2),
+  );
+  await PlayerRepository(db).createPlayer(
+    cmdId: 'seed-second-player',
+    player: const Player(id: 'sam', name: 'Sam', skillLevel: 3),
+  );
+  await tester.pumpAndSettle();
+  await _tap(tester, 'Friday doubles');
+  return db.select(db.sessions).getSingle();
+}
+
+Future<void> _rosterAction(WidgetTester tester, String action) async {
+  await tester.tap(find.byTooltip('Roster actions for Alex'));
+  await tester.pumpAndSettle();
+  await _tap(tester, action);
 }
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);
@@ -59,6 +95,196 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
 }
 
 void main() {
+  testWidgets('rejects a stale picker choice after a committed roster add', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final session = await _openRoster(tester, db);
+    await _tap(tester, 'Add player');
+
+    await SessionRepository(db).addPlayer(
+      cmdId: 'external-add',
+      sessionId: session.id,
+      membershipId: 'member',
+      playerId: 'alex',
+      now: DateTime.now().toUtc(),
+    );
+    await tester.pumpAndSettle();
+    final member = await db.select(db.playerSessions).getSingle();
+    final updatedSession = await db.select(db.sessions).getSingle();
+    final events = await db.select(db.sessionEvents).get();
+
+    await _tap(tester, 'Alex · Level 2');
+    expect(find.text('Could not add player.'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Alex'), findsOneWidget);
+    expect(await db.select(db.playerSessions).getSingle(), member);
+    expect(await db.select(db.sessions).getSingle(), updatedSession);
+    expect(await db.select(db.sessionEvents).get(), events);
+  });
+
+  testWidgets('rolls back a departure clear when its event write fails', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final session = await _openRoster(tester, db);
+    final now = DateTime.now().toUtc();
+    await SessionRepository(db).addPlayer(
+      cmdId: 'seed-member',
+      sessionId: session.id,
+      membershipId: 'member',
+      playerId: 'alex',
+      expectedDepartureAt: now.add(const Duration(hours: 1)),
+      now: now,
+    );
+    await tester.pumpAndSettle();
+    final member = await db.select(db.playerSessions).getSingle();
+    final updatedSession = await db.select(db.sessions).getSingle();
+    final events = await db.select(db.sessionEvents).get();
+    await db.customStatement("""
+      CREATE TRIGGER reject_event BEFORE INSERT ON session_events
+      BEGIN SELECT RAISE(ABORT, 'Event rejected'); END
+    """);
+
+    await _rosterAction(tester, 'Clear expected departure');
+    expect(find.text('Could not update expected departure.'), findsOneWidget);
+    expect(find.textContaining('Expected departure ·'), findsOneWidget);
+    expect(await db.select(db.playerSessions).getSingle(), member);
+    expect(await db.select(db.sessions).getSingle(), updatedSession);
+    expect(await db.select(db.sessionEvents).get(), events);
+  });
+
+  testWidgets('adds a profile once and commits attendance transitions', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _openRoster(tester, db);
+    final roster = db.select(db.playerSessions);
+
+    await _tap(tester, 'Add player');
+    await _tap(tester, 'Alex · Level 2');
+    expect(find.widgetWithText(ListTile, 'Alex'), findsOneWidget);
+    expect(find.text('Expected'), findsOneWidget);
+    final member = await roster.getSingle();
+    expect(member.playerId, 'alex');
+
+    await _tap(tester, 'Add player');
+    expect(find.text('Alex · Level 2'), findsNothing);
+    expect(find.text('Sam · Level 3'), findsOneWidget);
+    await _tap(tester, 'Cancel');
+    expect(await roster.getSingle(), member);
+
+    await _rosterAction(tester, 'Record arrival');
+    expect(find.text('Present'), findsOneWidget);
+    final arrived = await roster.getSingle();
+    expect(arrived.waitingSince, arrived.actualArrivalAt);
+    expect(arrived.waitingSince, isNotNull);
+    expect(arrived.everPresent, isTrue);
+
+    await _rosterAction(tester, 'Start break');
+    expect(find.text('On break'), findsOneWidget);
+    expect((await roster.getSingle()).waitingSince, isNull);
+
+    await _rosterAction(tester, 'Return from break');
+    expect(find.text('Waiting'), findsOneWidget);
+    final returned = await roster.getSingle();
+    final events = await db.select(db.sessionEvents).get();
+    final attendance = events.where(
+      (event) => event.kind == SessionCommandKind.setPlayerStatus,
+    );
+    expect(returned.waitingSince, attendance.last.occurredAt);
+    expect(returned.waitingSince, greaterThan(arrived.waitingSince!));
+    expect(returned.actualArrivalAt, arrived.actualArrivalAt);
+
+    await _rosterAction(tester, 'Record departure');
+    expect(find.text('Departed'), findsOneWidget);
+    final departed = await roster.getSingle();
+    expect(departed.actualDepartureAt, isNotNull);
+    expect(departed.waitingSince, isNull);
+    expect(departed.everPresent, isTrue);
+  });
+
+  testWidgets('departure saves preserve intervening arrival edits', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final session = await _openRoster(tester, db);
+    final now = DateTime.now().toUtc();
+    await SessionRepository(db).addPlayer(
+      cmdId: 'seed-member',
+      sessionId: session.id,
+      membershipId: 'member',
+      playerId: 'alex',
+      expectedArrivalAt: now,
+      now: now,
+    );
+    await tester.pumpAndSettle();
+    final roster = db.select(db.playerSessions);
+
+    await _rosterAction(tester, 'Edit expected departure');
+    await _tap(tester, 'OK');
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+    final updatedArrival = now.add(const Duration(minutes: 15));
+    await SessionRepository(db).updateExpectedTimes(
+      cmdId: 'intervening-arrival-edit',
+      sessionId: session.id,
+      membershipId: 'member',
+      expectedArrivalAt: updatedArrival,
+      now: now,
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'OK');
+    final member = await roster.getSingle();
+    final plannedEnd = DateTime.fromMillisecondsSinceEpoch(
+      session.plannedEndAt,
+    );
+    expect(
+      member.expectedDepartureAt,
+      plannedEnd.millisecondsSinceEpoch -
+          plannedEnd.second * 1000 -
+          plannedEnd.millisecond,
+    );
+    expect(member.expectedArrivalAt, updatedArrival.millisecondsSinceEpoch);
+    expect(find.textContaining('Expected departure ·'), findsOneWidget);
+
+    await _rosterAction(tester, 'Clear expected departure');
+    final cleared = await roster.getSingle();
+    expect(cleared.expectedDepartureAt, isNull);
+    expect(cleared.expectedArrivalAt, member.expectedArrivalAt);
+    expect(find.textContaining('Expected departure ·'), findsNothing);
+  });
+
+  testWidgets('surfaces roster write errors without changing attendance', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _openRoster(tester, db);
+    final roster = db.select(db.playerSessions);
+    await db.customStatement("""
+      CREATE TRIGGER reject_add BEFORE INSERT ON player_sessions
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await _tap(tester, 'Add player');
+    await _tap(tester, 'Alex · Level 2');
+    expect(find.text('Could not add player.'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Alex'), findsNothing);
+    expect(await roster.get(), isEmpty);
+
+    await db.customStatement('DROP TRIGGER reject_add');
+    await _tap(tester, 'Add player');
+    await _tap(tester, 'Alex · Level 2');
+    final member = await roster.getSingle();
+    await db.customStatement("""
+      CREATE TRIGGER reject_attendance BEFORE UPDATE ON player_sessions
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _rosterAction(tester, 'Record arrival');
+    expect(find.text('Could not update attendance.'), findsOneWidget);
+    expect(find.text('Expected'), findsOneWidget);
+    expect(await roster.getSingle(), member);
+  });
+
   testWidgets('validates session name and duration before writing', (
     tester,
   ) async {
