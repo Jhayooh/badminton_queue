@@ -7,6 +7,8 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
+  badminton_queue:
+    path: ..
   drift: ^2.35.4
 
 dev_dependencies:

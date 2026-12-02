@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:badminton_queue/badminton_queue.dart'
+    show PlayerStatus, SkillLevel;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -59,6 +61,130 @@ void main() {
         status: value,
         now: now,
       );
+
+  test(
+    'watched session state follows committed session, roster and profile changes',
+    () async {
+      db = CourtQueueDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      sessions = SessionRepository(db);
+      players = PlayerRepository(db);
+      await players.createPlayer(
+        cmdId: 'create-player',
+        player: const Player(id: 'player', name: 'Alex', skillLevel: 4),
+      );
+      await players.createPlayer(
+        cmdId: 'create-other',
+        player: const Player(id: 'other', name: 'Zoe', skillLevel: 1),
+      );
+      final changes = StreamIterator(sessions.watchSessionState('session'));
+      addTearDown(changes.cancel);
+
+      Future<SessionState?> next() async {
+        expect(await changes.moveNext(), isTrue);
+        return changes.current;
+      }
+
+      expect(await next(), isNull);
+      await create(minutes: 20);
+      final empty = (await next())!;
+      expect(empty.players, isEmpty);
+      expect(empty.courts, isEmpty);
+      expect(empty.matches, isEmpty);
+      expect(empty.defaultMatchDuration, const Duration(minutes: 20));
+
+      await add();
+      final expected = (await next())!.players.single;
+      expect(expected.id, 'member');
+      expect(expected.status, PlayerStatus.expected);
+      expect(expected.waitingSince, isNull);
+      expect(expected.expectedDeparture, end);
+      expect(expected.expectedDeparture!.isUtc, isTrue);
+
+      await add(cmdId: 'add-other', playerId: 'other', id: 'a-member');
+      expect((await next())!.players.map((player) => player.id), [
+        'a-member',
+        'member',
+      ]);
+
+      const statuses = {
+        AttendanceStatus.present: PlayerStatus.present,
+        AttendanceStatus.waiting: PlayerStatus.waiting,
+        AttendanceStatus.playing: PlayerStatus.playing,
+        AttendanceStatus.onBreak: PlayerStatus.temporarilyUnavailable,
+        AttendanceStatus.departed: PlayerStatus.departed,
+      };
+      for (final entry in statuses.entries) {
+        await status(entry.key.name, entry.key, start.toLocal());
+        final player = (await next())!.players.last;
+        expect(player.status, entry.value);
+        expect(player.skill, SkillLevel.advanced);
+        expect(player.completedGames, 0);
+        expect(player.consecutiveGames, 0);
+        expect(player.playMinutes, 0);
+        expect(player.teammateCounts, isEmpty);
+        expect(player.opponentCounts, isEmpty);
+        if (entry.key.isWaiting) {
+          expect(player.waitingSince, start);
+          expect(player.waitingSince!.isUtc, isTrue);
+        } else {
+          expect(player.waitingSince, isNull);
+        }
+      }
+
+      await players.updatePlayer(
+        cmdId: 'edit-player',
+        player: const Player(id: 'player', name: 'Abby', skillLevel: 2),
+      );
+      final updated = (await next())!.players;
+      expect(updated.map((player) => player.name), ['Zoe', 'Abby']);
+      expect(updated.last.skill, SkillLevel.lowIntermediate);
+
+      await sessions.updateExpectedTimes(
+        cmdId: 'clear-departure',
+        sessionId: 'session',
+        membershipId: 'member',
+        now: start,
+      );
+      expect((await next())!.players.last.expectedDeparture, isNull);
+      await sessions.removePlayer(
+        cmdId: 'remove',
+        sessionId: 'session',
+        membershipId: 'member',
+        now: start,
+      );
+      expect((await next())!.players.single.id, 'a-member');
+
+      await sessions.removePlayer(
+        cmdId: 'remove-other',
+        sessionId: 'session',
+        membershipId: 'a-member',
+        now: start,
+      );
+      expect((await next())!.players, isEmpty);
+
+      await add(cmdId: 'restore', id: 'replacement-id');
+      final restored = (await next())!.players.single;
+      expect(restored.id, 'member');
+      expect(restored.name, 'Abby');
+      expect(restored.status, PlayerStatus.expected);
+      expect(restored.waitingSince, isNull);
+
+      await sessions.updateSession(
+        cmdId: 'update-duration',
+        sessionId: 'session',
+        details: details(minutes: 25),
+        now: start,
+      );
+      expect((await next())!.defaultMatchDuration, const Duration(minutes: 25));
+      await sessions.deleteSession(
+        cmdId: 'delete',
+        sessionId: 'session',
+        now: end,
+      );
+      expect(await next(), isNull);
+    },
+  );
 
   group('session commands', () {
     setUp(() async {

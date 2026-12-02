@@ -1,6 +1,7 @@
+import 'package:badminton_queue/badminton_queue.dart';
 import 'package:drift/drift.dart';
 
-import '../badminton_queue_db.dart';
+import '../badminton_queue_db.dart' hide SessionState;
 import 'applied_commands.dart';
 
 class SessionRepository {
@@ -19,6 +20,62 @@ class SessionRepository {
 
   Stream<Session?> watchSession(String sessionId) =>
       _session(sessionId).watchSingleOrNull();
+
+  /// Watches one consistent snapshot across session, attendance and profiles.
+  /// Missing and soft-deleted sessions emit null. Roster order is by membership
+  /// ID, which is also the engine's player identity within the session.
+  ///
+  /// Phase 3 has no court, match or game history rows. Courts and matches are
+  /// empty, and game counts, play minutes and teammate/opponent counts use
+  /// the engine's zero and empty defaults.
+  Stream<SessionState?> watchSessionState(String sessionId) {
+    final sessions = _db.sessions;
+    final members = _db.playerSessions;
+    final players = _db.players;
+    final query = _session(sessionId).join([
+      leftOuterJoin(
+        members,
+        members.sessionId.equalsExp(sessions.id) & members.removedAt.isNull(),
+      ),
+      leftOuterJoin(players, players.id.equalsExp(members.playerId)),
+    ])..orderBy([OrderingTerm.asc(members.id)]);
+
+    return query.watch().map((rows) {
+      if (rows.isEmpty) return null;
+      final session = rows.first.readTable(sessions);
+      return SessionState(
+        players: List.unmodifiable([
+          for (final row in rows)
+            if (row.readTableOrNull(members) case final member?)
+              _mapPlayer(member, row.readTable(players)),
+        ]),
+        courts: const [],
+        defaultMatchDuration: Duration(
+          minutes: session.defaultMatchDurationMinutes,
+        ),
+      );
+    });
+  }
+
+  PlayerInfo _mapPlayer(PlayerSession member, Player player) => PlayerInfo(
+    id: member.id,
+    name: player.name,
+    skill: SkillLevel.fromScore(player.skillLevel),
+    status: switch (member.status) {
+      AttendanceStatus.expected => PlayerStatus.expected,
+      AttendanceStatus.present => PlayerStatus.present,
+      AttendanceStatus.waiting => PlayerStatus.waiting,
+      AttendanceStatus.playing => PlayerStatus.playing,
+      AttendanceStatus.onBreak => PlayerStatus.temporarilyUnavailable,
+      AttendanceStatus.departed => PlayerStatus.departed,
+    },
+    waitingSince: _utcTime(member.waitingSince),
+    expectedDeparture: _utcTime(member.expectedDepartureAt),
+  );
+
+  DateTime? _utcTime(int? milliseconds) => milliseconds == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
 
   /// Reads retained memberships, including those of a deleted session.
   /// Set [includeRemoved] to include players removed from the roster.

@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import 'src/session_types.dart';
 
+export 'package:badminton_queue/badminton_queue.dart' show SessionState;
+
 export 'src/player_repository.dart';
 export 'src/session_repository.dart';
 export 'src/session_types.dart';
