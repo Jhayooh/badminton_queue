@@ -95,6 +95,33 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
 }
 
 void main() {
+  testWidgets('rejects a stale picker choice after a committed roster add', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final session = await _openRoster(tester, db);
+    await _tap(tester, 'Add player');
+
+    await SessionRepository(db).addPlayer(
+      cmdId: 'external-add',
+      sessionId: session.id,
+      membershipId: 'member',
+      playerId: 'alex',
+      now: DateTime.now().toUtc(),
+    );
+    await tester.pumpAndSettle();
+    final member = await db.select(db.playerSessions).getSingle();
+    final updatedSession = await db.select(db.sessions).getSingle();
+    final events = await db.select(db.sessionEvents).get();
+
+    await _tap(tester, 'Alex · Level 2');
+    expect(find.text('Could not add player.'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Alex'), findsOneWidget);
+    expect(await db.select(db.playerSessions).getSingle(), member);
+    expect(await db.select(db.sessions).getSingle(), updatedSession);
+    expect(await db.select(db.sessionEvents).get(), events);
+  });
+
   testWidgets('adds a profile once and commits attendance transitions', (
     tester,
   ) async {
