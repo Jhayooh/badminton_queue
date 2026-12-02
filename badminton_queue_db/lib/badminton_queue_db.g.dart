@@ -315,15 +315,192 @@ class PlayersCompanion extends UpdateCompanion<Player> {
   }
 }
 
+class $PlayerProfileCommandsTable extends PlayerProfileCommands
+    with TableInfo<$PlayerProfileCommandsTable, AppliedPlayerProfileCommand> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlayerProfileCommandsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'player_profile_commands';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppliedPlayerProfileCommand> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  AppliedPlayerProfileCommand map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppliedPlayerProfileCommand(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+    );
+  }
+
+  @override
+  $PlayerProfileCommandsTable createAlias(String alias) {
+    return $PlayerProfileCommandsTable(attachedDatabase, alias);
+  }
+}
+
+class AppliedPlayerProfileCommand extends DataClass
+    implements Insertable<AppliedPlayerProfileCommand> {
+  final String cmdId;
+  const AppliedPlayerProfileCommand({required this.cmdId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    return map;
+  }
+
+  PlayerProfileCommandsCompanion toCompanion(bool nullToAbsent) {
+    return PlayerProfileCommandsCompanion(cmdId: Value(cmdId));
+  }
+
+  factory AppliedPlayerProfileCommand.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppliedPlayerProfileCommand(
+      cmdId: serializer.fromJson<String>(json['cmdId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
+  }
+
+  AppliedPlayerProfileCommand copyWith({String? cmdId}) =>
+      AppliedPlayerProfileCommand(cmdId: cmdId ?? this.cmdId);
+  AppliedPlayerProfileCommand copyWithCompanion(
+    PlayerProfileCommandsCompanion data,
+  ) {
+    return AppliedPlayerProfileCommand(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedPlayerProfileCommand(')
+          ..write('cmdId: $cmdId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => cmdId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppliedPlayerProfileCommand && other.cmdId == this.cmdId);
+}
+
+class PlayerProfileCommandsCompanion
+    extends UpdateCompanion<AppliedPlayerProfileCommand> {
+  final Value<String> cmdId;
+  final Value<int> rowid;
+  const PlayerProfileCommandsCompanion({
+    this.cmdId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlayerProfileCommandsCompanion.insert({
+    required String cmdId,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId);
+  static Insertable<AppliedPlayerProfileCommand> custom({
+    Expression<String>? cmdId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlayerProfileCommandsCompanion copyWith({
+    Value<String>? cmdId,
+    Value<int>? rowid,
+  }) {
+    return PlayerProfileCommandsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerProfileCommandsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
   late final $PlayersTable players = $PlayersTable(this);
+  late final $PlayerProfileCommandsTable playerProfileCommands =
+      $PlayerProfileCommandsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [players];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    players,
+    playerProfileCommands,
+  ];
 }
 
 typedef $$PlayersTableCreateCompanionBuilder =
@@ -514,10 +691,164 @@ typedef $$PlayersTableProcessedTableManager =
       Player,
       PrefetchHooks Function()
     >;
+typedef $$PlayerProfileCommandsTableCreateCompanionBuilder =
+    PlayerProfileCommandsCompanion Function({
+      required String cmdId,
+      Value<int> rowid,
+    });
+typedef $$PlayerProfileCommandsTableUpdateCompanionBuilder =
+    PlayerProfileCommandsCompanion Function({
+      Value<String> cmdId,
+      Value<int> rowid,
+    });
+
+class $$PlayerProfileCommandsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlayerProfileCommandsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlayerProfileCommandsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+}
+
+class $$PlayerProfileCommandsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $PlayerProfileCommandsTable,
+          AppliedPlayerProfileCommand,
+          $$PlayerProfileCommandsTableFilterComposer,
+          $$PlayerProfileCommandsTableOrderingComposer,
+          $$PlayerProfileCommandsTableAnnotationComposer,
+          $$PlayerProfileCommandsTableCreateCompanionBuilder,
+          $$PlayerProfileCommandsTableUpdateCompanionBuilder,
+          (
+            AppliedPlayerProfileCommand,
+            BaseReferences<
+              _$CourtQueueDatabase,
+              $PlayerProfileCommandsTable,
+              AppliedPlayerProfileCommand
+            >,
+          ),
+          AppliedPlayerProfileCommand,
+          PrefetchHooks Function()
+        > {
+  $$PlayerProfileCommandsTableTableManager(
+    _$CourtQueueDatabase db,
+    $PlayerProfileCommandsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlayerProfileCommandsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PlayerProfileCommandsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PlayerProfileCommandsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerProfileCommandsCompanion(cmdId: cmdId, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerProfileCommandsCompanion.insert(
+                cmdId: cmdId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PlayerProfileCommandsTable,
+                    AppliedPlayerProfileCommand
+                  >(table),
+                  BaseReferences<
+                    _$CourtQueueDatabase,
+                    $PlayerProfileCommandsTable,
+                    AppliedPlayerProfileCommand
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlayerProfileCommandsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $PlayerProfileCommandsTable,
+      AppliedPlayerProfileCommand,
+      $$PlayerProfileCommandsTableFilterComposer,
+      $$PlayerProfileCommandsTableOrderingComposer,
+      $$PlayerProfileCommandsTableAnnotationComposer,
+      $$PlayerProfileCommandsTableCreateCompanionBuilder,
+      $$PlayerProfileCommandsTableUpdateCompanionBuilder,
+      (
+        AppliedPlayerProfileCommand,
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $PlayerProfileCommandsTable,
+          AppliedPlayerProfileCommand
+        >,
+      ),
+      AppliedPlayerProfileCommand,
+      PrefetchHooks Function()
+    >;
 
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
   $CourtQueueDatabaseManager(this._db);
   $$PlayersTableTableManager get players =>
       $$PlayersTableTableManager(_db, _db.players);
+  $$PlayerProfileCommandsTableTableManager get playerProfileCommands =>
+      $$PlayerProfileCommandsTableTableManager(_db, _db.playerProfileCommands);
 }
