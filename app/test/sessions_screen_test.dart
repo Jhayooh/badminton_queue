@@ -1,0 +1,234 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:court_queue/features/sessions/domain/session_providers.dart';
+import 'package:court_queue/main.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<CourtQueueDatabase> _open(WidgetTester tester) async {
+  final database = (await tester.runAsync(() async {
+    final database = CourtQueueDatabase(NativeDatabase.memory());
+    await database.select(database.sessions).get();
+    return database;
+  }))!;
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.runAsync(database.close);
+  });
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sessionRepositoryProvider.overrideWith(
+          (ref) => SessionRepository(database),
+        ),
+      ],
+      child: const CourtQueueApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return database;
+}
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+Finder _field(String label) => find.widgetWithText(TextFormField, label);
+
+Finder _endButton() => find.descendant(
+  of: find.widgetWithText(InputDecorator, 'Planned end'),
+  matching: find.byType(TextButton),
+);
+
+Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
+  await tester.tap(_endButton());
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Switch to input'));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byType(TextFormField).last,
+    '${date.month}/${date.day}/${date.year}',
+  );
+  await _tap(tester, 'OK');
+  await _tap(tester, 'OK');
+}
+
+void main() {
+  testWidgets('validates session name and duration before writing', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), '  ');
+    await tester.enterText(_field('Default match duration (minutes)'), '0');
+    await _tap(tester, 'Save');
+    expect(find.text('Enter a session name.'), findsOneWidget);
+    expect(
+      find.text('Enter a positive whole number of minutes.'),
+      findsOneWidget,
+    );
+    expect(await db.select(db.sessions).get(), isEmpty);
+
+    await tester.enterText(_field('Session name'), 'Friday doubles');
+    await tester.enterText(_field('Default match duration (minutes)'), '1.5');
+    await _tap(tester, 'Save');
+    expect(
+      find.text('Enter a positive whole number of minutes.'),
+      findsOneWidget,
+    );
+    expect(await db.select(db.sessions).get(), isEmpty);
+  });
+
+  testWidgets('creates, navigates, edits and confirms deletion in SQLite', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), '  Friday doubles  ');
+    await _tap(tester, 'Save');
+    expect(find.widgetWithText(ListTile, 'Friday doubles'), findsOneWidget);
+
+    await _tap(tester, 'Friday doubles');
+    expect(find.widgetWithText(AppBar, 'Friday doubles'), findsOneWidget);
+    expect(find.text('15 min'), findsOneWidget);
+    final original = await db.select(db.sessions).getSingle();
+    expect(original.defaultMatchDurationMinutes, 15);
+    expect(
+      original.plannedEndAt - original.plannedStartAt,
+      const Duration(hours: 2).inMilliseconds,
+    );
+
+    await _tap(tester, 'Edit session');
+    await tester.enterText(_field('Session name'), 'Evening doubles');
+    await tester.enterText(_field('Default match duration (minutes)'), '21');
+    final start = DateTime.fromMillisecondsSinceEpoch(original.plannedStartAt);
+    await _pickEndDate(
+      tester,
+      DateTime(start.year, start.month, start.day - 1),
+    );
+    await _tap(tester, 'Save');
+    expect(
+      find.text('Planned end must be after the planned start.'),
+      findsOneWidget,
+    );
+    expect(await db.select(db.sessions).getSingle(), original);
+
+    final newEndDate = DateTime(start.year, start.month, start.day + 2);
+    await _pickEndDate(tester, newEndDate);
+    await _tap(tester, 'Save');
+    expect(find.widgetWithText(AppBar, 'Evening doubles'), findsOneWidget);
+    expect(find.text('21 min'), findsOneWidget);
+    final updated = await db.select(db.sessions).getSingle();
+    final updatedEnd = DateTime.fromMillisecondsSinceEpoch(
+      updated.plannedEndAt,
+    );
+    expect(DateUtils.isSameDay(updatedEnd, newEndDate), isTrue);
+    expect(updated.plannedStartAt, original.plannedStartAt);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Evening doubles'), findsOneWidget);
+    await _tap(tester, 'Evening doubles');
+    expect(find.text('21 min'), findsOneWidget);
+
+    await _tap(tester, 'Delete session');
+    expect(find.text('Delete Evening doubles?'), findsOneWidget);
+    await _tap(tester, 'Cancel');
+    expect((await db.select(db.sessions).getSingle()).deletedAt, isNull);
+    await _tap(tester, 'Delete session');
+    await _tap(tester, 'Delete');
+    expect(find.text('No sessions yet.'), findsOneWidget);
+    expect((await db.select(db.sessions).getSingle()).deletedAt, isNotNull);
+
+    final context = tester.element(find.byType(CourtQueueApp));
+    final router = ProviderScope.containerOf(context).read(routerProvider);
+    router.go('/sessions/${original.id}');
+    await tester.pumpAndSettle();
+    expect(find.text('Session not found.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('No sessions yet.'), findsOneWidget);
+  });
+
+  testWidgets('stale delete confirmation surfaces the repository guard', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Friday doubles');
+    await _tap(tester, 'Save');
+    final original = await db.select(db.sessions).getSingle();
+    await _tap(tester, 'Friday doubles');
+    await _tap(tester, 'Delete session');
+
+    await SessionRepository(db).deleteSession(
+      cmdId: 'external-delete',
+      sessionId: original.id,
+      now: DateTime.now().toUtc(),
+    );
+    final deleted = await db.select(db.sessions).getSingle();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Delete');
+
+    expect(find.text('Could not delete session.'), findsOneWidget);
+    expect(await db.select(db.sessions).getSingle(), deleted);
+    await _tap(tester, 'Cancel');
+    expect(find.text('Session not found.'), findsOneWidget);
+  });
+
+  testWidgets('failed create, edit and delete stay open without a UI update', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final now = DateTime.now().toUtc();
+    await SessionRepository(db).createSession(
+      cmdId: 'seed',
+      sessionId: 'session',
+      details: SessionDetails(
+        name: 'Original',
+        plannedStartAt: now,
+        plannedEndAt: now.add(const Duration(hours: 1)),
+        defaultMatchDurationMinutes: 15,
+      ),
+      now: now,
+    );
+    await db.customStatement("""
+      CREATE TRIGGER reject_create BEFORE INSERT ON sessions
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await db.customStatement("""
+      CREATE TRIGGER reject_update BEFORE UPDATE ON sessions
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await tester.pumpAndSettle();
+
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'New session');
+    await _tap(tester, 'Save');
+    expect(find.text('Could not save session.'), findsOneWidget);
+    expect(find.text('New session'), findsOneWidget);
+    await _tap(tester, 'Cancel');
+
+    await _tap(tester, 'Original');
+    await _tap(tester, 'Edit session');
+    await tester.enterText(_field('Session name'), 'New name');
+    await _tap(tester, 'Save');
+    expect(find.text('Could not save session.'), findsOneWidget);
+    expect(find.text('New name'), findsOneWidget);
+    await _tap(tester, 'Cancel');
+
+    await _tap(tester, 'Delete session');
+    await _tap(tester, 'Delete');
+    expect(find.text('Could not delete session.'), findsOneWidget);
+    await _tap(tester, 'Cancel');
+    expect(find.widgetWithText(AppBar, 'Original'), findsOneWidget);
+    final persisted = await db.select(db.sessions).getSingle();
+    expect(persisted.name, 'Original');
+    expect(persisted.deletedAt, isNull);
+  });
+}

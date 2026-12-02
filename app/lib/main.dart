@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/players/presentation/players_screen.dart';
+import 'features/sessions/presentation/session_screen.dart';
 import 'features/sessions/presentation/sessions_screen.dart';
 
 void main() => runApp(const ProviderScope(child: CourtQueueApp()));
@@ -13,7 +14,18 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/',
     routes: [
-      GoRoute(path: '/', builder: (_, _) => const SessionsScreen()),
+      GoRoute(
+        path: '/',
+        builder: (_, _) => const SessionsScreen(),
+        routes: [
+          GoRoute(
+            path: 'sessions/:id',
+            name: 'session',
+            builder: (_, state) =>
+                SessionScreen(id: state.pathParameters['id']!),
+          ),
+        ],
+      ),
       GoRoute(path: '/players', builder: (_, _) => const PlayersScreen()),
     ],
   );

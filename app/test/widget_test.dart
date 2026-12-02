@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('CourtQueue starts on Sessions', (tester) async {
     app.main();
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     expect(find.byType(ProviderScope), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'Sessions'), findsOneWidget);
