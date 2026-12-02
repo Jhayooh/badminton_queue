@@ -1,0 +1,22 @@
+name: court_queue
+description: Local badminton session organizer.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  badminton_queue_db:
+    path: ../badminton_queue_db
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

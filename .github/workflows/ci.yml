@@ -43,6 +43,24 @@ jobs:
         working-directory: ${{ matrix.package }}
         run: dart test
 
+  flutter:
+    name: Analyze and test (app)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
   no-network-packages:
     name: Local-only check
     runs-on: ubuntu-latest

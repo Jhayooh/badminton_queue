@@ -1,0 +1,31 @@
+// Keep the Material API in the Flutter SDK for this scaffold.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'features/sessions/presentation/sessions_screen.dart';
+
+void main() => runApp(const ProviderScope(child: CourtQueueApp()));
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final router = GoRouter(
+    initialLocation: '/',
+    routes: [GoRoute(path: '/', builder: (_, _) => const SessionsScreen())],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
+class CourtQueueApp extends ConsumerWidget {
+  const CourtQueueApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'CourtQueue',
+      theme: ThemeData(useMaterial3: true),
+      routerConfig: ref.watch(routerProvider),
+    );
+  }
+}
