@@ -8,13 +8,19 @@ import 'package:test/test.dart';
 void main() {
   final start = DateTime.utc(2026, 12, 2, 10);
   final end = start.add(const Duration(hours: 2));
-  SessionDetails details({int minutes = 15, String name = 'Doubles'}) =>
-      SessionDetails(
-        name: name,
-        plannedStartAt: start,
-        plannedEndAt: end,
-        defaultMatchDurationMinutes: minutes,
-      );
+  SessionDetails details({
+    int minutes = 15,
+    String name = 'Doubles',
+    DateTime? actualStartAt,
+    DateTime? actualEndAt,
+  }) => SessionDetails(
+    name: name,
+    plannedStartAt: start,
+    plannedEndAt: end,
+    defaultMatchDurationMinutes: minutes,
+    actualStartAt: actualStartAt,
+    actualEndAt: actualEndAt,
+  );
 
   late CourtQueueDatabase db;
   late SessionRepository sessions;
@@ -65,6 +71,64 @@ void main() {
         player: const Player(id: 'player', name: 'Alex', skillLevel: 2),
       );
     });
+
+    test('command IDs are shared across player and session writes', () async {
+      await create(cmdId: 'create-player');
+      expect(await sessions.watchSessions().first, isEmpty);
+
+      await create();
+      await players.deletePlayer(cmdId: 'create', playerId: 'player');
+      expect(await players.watchPlayer('player').first, isNotNull);
+
+      await Future.wait([
+        create(cmdId: 'race', id: 'racing-session'),
+        players.createPlayer(
+          cmdId: 'race',
+          player: const Player(id: 'racing-player', name: 'Bea', skillLevel: 2),
+        ),
+      ]);
+      final hasSession =
+          await sessions.watchSession('racing-session').first != null;
+      final hasPlayer =
+          await players.watchPlayer('racing-player').first != null;
+      expect(hasSession, isNot(hasPlayer));
+    });
+
+    test(
+      'create and update require actual start when actual end is set',
+      () async {
+        final invalid = details(actualEndAt: end);
+        await expectLater(
+          sessions.createSession(
+            cmdId: 'create',
+            sessionId: 'session',
+            details: invalid,
+            now: end,
+          ),
+          throwsException,
+        );
+        expect(await sessions.watchSessions().first, isEmpty);
+        await create();
+
+        Future<void> update(SessionDetails values) => sessions.updateSession(
+          cmdId: 'finish',
+          sessionId: 'session',
+          details: values,
+          now: end,
+        );
+        await expectLater(update(invalid), throwsException);
+        final unchanged = (await sessions.watchSession('session').first)!;
+        expect(unchanged.actualEndAt, isNull);
+        expect(unchanged.version, 1);
+        expect(await db.select(db.sessionEvents).get(), hasLength(1));
+
+        await update(details(actualStartAt: start, actualEndAt: end));
+        final finished = (await sessions.watchSession('session').first)!;
+        expect(finished.actualStartAt, start.millisecondsSinceEpoch);
+        expect(finished.actualEndAt, end.millisecondsSinceEpoch);
+        expect(finished.version, 2);
+      },
+    );
 
     test(
       'session CRUD emits persisted timing and versions and retains deletion history',
@@ -331,6 +395,110 @@ void main() {
     );
   });
 
+  test(
+    'v3 upgrade preserves history, replays both logs and guards timing',
+    () async {
+      final legacy = CourtQueueDatabase(
+        NativeDatabase.memory(
+          setup: (sqlite) {
+            sqlite.execute('''
+        CREATE TABLE players (
+          id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, avatar_path TEXT,
+          skill_level INTEGER NOT NULL CHECK (skill_level BETWEEN 1 AND 4)
+        );
+        CREATE TABLE player_profile_commands (cmd_id TEXT NOT NULL PRIMARY KEY);
+        CREATE TABLE sessions (
+          id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL,
+          planned_start_at INTEGER NOT NULL, planned_end_at INTEGER NOT NULL,
+          actual_start_at INTEGER, actual_end_at INTEGER,
+          default_match_duration_minutes INTEGER NOT NULL CHECK (default_match_duration_minutes > 0),
+          version INTEGER NOT NULL DEFAULT 1, deleted_at INTEGER,
+          CHECK (planned_end_at > planned_start_at),
+          CHECK (actual_end_at IS NULL OR actual_end_at >= actual_start_at)
+        );
+        CREATE TABLE player_sessions (
+          id TEXT NOT NULL PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
+          player_id TEXT NOT NULL REFERENCES players(id) ON DELETE RESTRICT,
+          status TEXT NOT NULL, expected_arrival_at INTEGER, expected_departure_at INTEGER,
+          actual_arrival_at INTEGER, actual_departure_at INTEGER, waiting_since INTEGER,
+          ever_present INTEGER NOT NULL DEFAULT 0 CHECK (ever_present IN (0, 1)),
+          removed_at INTEGER, UNIQUE (session_id, player_id)
+        );
+        CREATE TABLE session_events (
+          cmd_id TEXT NOT NULL PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
+          kind TEXT NOT NULL, occurred_at INTEGER NOT NULL
+        );
+        INSERT INTO players VALUES ('legacy', 'Legacy player', NULL, 3);
+        INSERT INTO player_profile_commands VALUES ('player-command'), ('shared-command');
+        INSERT INTO sessions VALUES
+          ('legacy', 'Legacy session', 'ended', 0, 100, NULL, 100, 15, 2, NULL);
+        INSERT INTO player_sessions VALUES
+          ('member', 'legacy', 'legacy', 'departed', NULL, NULL, 0, 100, NULL, 1, NULL);
+        INSERT INTO session_events VALUES
+          ('session-command', 'legacy', 'createSession', 0),
+          ('shared-command', 'legacy', 'addPlayer', 1);
+        PRAGMA user_version = 3;
+      ''');
+          },
+        ),
+      );
+      addTearDown(legacy.close);
+      final legacySessions = SessionRepository(legacy);
+      final legacyPlayers = PlayerRepository(legacy);
+      final original = (await legacySessions.watchSession('legacy').first)!;
+      expect(original.actualStartAt, isNull);
+      expect(original.actualEndAt, 100);
+      expect(
+        (await legacySessions.watchRoster('legacy').first).single.everPresent,
+        isTrue,
+      );
+
+      await legacyPlayers.deletePlayer(
+        cmdId: 'session-command',
+        playerId: 'legacy',
+      );
+      await legacySessions.deleteSession(
+        cmdId: 'player-command',
+        sessionId: 'legacy',
+        now: end,
+      );
+      await legacySessions.deleteSession(
+        cmdId: 'shared-command',
+        sessionId: 'legacy',
+        now: end,
+      );
+      expect(await legacyPlayers.watchPlayer('legacy').first, isNotNull);
+      expect(await legacySessions.watchSession('legacy').first, original);
+      expect(await legacy.select(legacy.sessionEvents).get(), hasLength(2));
+      expect(
+        await legacy.select(legacy.playerProfileCommands).get(),
+        hasLength(2),
+      );
+
+      final invalid = details(actualEndAt: end);
+      await expectLater(
+        legacySessions.createSession(
+          cmdId: 'new',
+          sessionId: 'new',
+          details: invalid,
+          now: end,
+        ),
+        throwsException,
+      );
+      Future<void> update(SessionDetails values) =>
+          legacySessions.updateSession(
+            cmdId: 'fix',
+            sessionId: 'legacy',
+            details: values,
+            now: end,
+          );
+      await expectLater(update(invalid), throwsException);
+      expect(await legacySessions.watchSession('legacy').first, original);
+      await update(details(actualStartAt: start, actualEndAt: end));
+      expect((await legacySessions.watchSession('legacy').first)?.version, 3);
+    },
+  );
+
   for (final version in [1, 2]) {
     test('migrates schema v$version with existing player data', () async {
       final directory = await Directory.systemTemp.createTemp('courtqueue-');
@@ -382,6 +550,15 @@ void main() {
         expect(await legacyPlayers.watchPlayer('legacy').first, isNotNull);
       }
       final legacySessions = SessionRepository(legacy);
+      if (version == 2) {
+        await legacySessions.createSession(
+          cmdId: 'legacy-command',
+          sessionId: 'replayed',
+          details: details(),
+          now: start,
+        );
+        expect(await legacySessions.watchSessions().first, isEmpty);
+      }
       await legacySessions.createSession(
         cmdId: 'create',
         sessionId: 'new',

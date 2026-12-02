@@ -487,6 +487,166 @@ class PlayerProfileCommandsCompanion
   }
 }
 
+class $AppliedCommandsTable extends AppliedCommands
+    with TableInfo<$AppliedCommandsTable, AppliedCommand> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppliedCommandsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'applied_commands';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppliedCommand> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  AppliedCommand map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppliedCommand(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+    );
+  }
+
+  @override
+  $AppliedCommandsTable createAlias(String alias) {
+    return $AppliedCommandsTable(attachedDatabase, alias);
+  }
+}
+
+class AppliedCommand extends DataClass implements Insertable<AppliedCommand> {
+  final String cmdId;
+  const AppliedCommand({required this.cmdId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    return map;
+  }
+
+  AppliedCommandsCompanion toCompanion(bool nullToAbsent) {
+    return AppliedCommandsCompanion(cmdId: Value(cmdId));
+  }
+
+  factory AppliedCommand.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppliedCommand(cmdId: serializer.fromJson<String>(json['cmdId']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
+  }
+
+  AppliedCommand copyWith({String? cmdId}) =>
+      AppliedCommand(cmdId: cmdId ?? this.cmdId);
+  AppliedCommand copyWithCompanion(AppliedCommandsCompanion data) {
+    return AppliedCommand(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommand(')
+          ..write('cmdId: $cmdId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => cmdId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppliedCommand && other.cmdId == this.cmdId);
+}
+
+class AppliedCommandsCompanion extends UpdateCompanion<AppliedCommand> {
+  final Value<String> cmdId;
+  final Value<int> rowid;
+  const AppliedCommandsCompanion({
+    this.cmdId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppliedCommandsCompanion.insert({
+    required String cmdId,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId);
+  static Insertable<AppliedCommand> custom({
+    Expression<String>? cmdId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppliedCommandsCompanion copyWith({Value<String>? cmdId, Value<int>? rowid}) {
+    return AppliedCommandsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommandsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -2184,6 +2344,9 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   late final $PlayersTable players = $PlayersTable(this);
   late final $PlayerProfileCommandsTable playerProfileCommands =
       $PlayerProfileCommandsTable(this);
+  late final $AppliedCommandsTable appliedCommands = $AppliedCommandsTable(
+    this,
+  );
   late final $SessionsTable sessions = $SessionsTable(this);
   late final $PlayerSessionsTable playerSessions = $PlayerSessionsTable(this);
   late final $SessionEventsTable sessionEvents = $SessionEventsTable(this);
@@ -2194,6 +2357,7 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     players,
     playerProfileCommands,
+    appliedCommands,
     sessions,
     playerSessions,
     sessionEvents,
@@ -2639,6 +2803,140 @@ typedef $$PlayerProfileCommandsTableProcessedTableManager =
         >,
       ),
       AppliedPlayerProfileCommand,
+      PrefetchHooks Function()
+    >;
+typedef $$AppliedCommandsTableCreateCompanionBuilder =
+    AppliedCommandsCompanion Function({
+      required String cmdId,
+      Value<int> rowid,
+    });
+typedef $$AppliedCommandsTableUpdateCompanionBuilder =
+    AppliedCommandsCompanion Function({Value<String> cmdId, Value<int> rowid});
+
+class $$AppliedCommandsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AppliedCommandsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AppliedCommandsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+}
+
+class $$AppliedCommandsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand,
+          $$AppliedCommandsTableFilterComposer,
+          $$AppliedCommandsTableOrderingComposer,
+          $$AppliedCommandsTableAnnotationComposer,
+          $$AppliedCommandsTableCreateCompanionBuilder,
+          $$AppliedCommandsTableUpdateCompanionBuilder,
+          (
+            AppliedCommand,
+            BaseReferences<
+              _$CourtQueueDatabase,
+              $AppliedCommandsTable,
+              AppliedCommand
+            >,
+          ),
+          AppliedCommand,
+          PrefetchHooks Function()
+        > {
+  $$AppliedCommandsTableTableManager(
+    _$CourtQueueDatabase db,
+    $AppliedCommandsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppliedCommandsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppliedCommandsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppliedCommandsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion(cmdId: cmdId, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion.insert(cmdId: cmdId, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AppliedCommandsTable, AppliedCommand>(table),
+                  BaseReferences<
+                    _$CourtQueueDatabase,
+                    $AppliedCommandsTable,
+                    AppliedCommand
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AppliedCommandsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $AppliedCommandsTable,
+      AppliedCommand,
+      $$AppliedCommandsTableFilterComposer,
+      $$AppliedCommandsTableOrderingComposer,
+      $$AppliedCommandsTableAnnotationComposer,
+      $$AppliedCommandsTableCreateCompanionBuilder,
+      $$AppliedCommandsTableUpdateCompanionBuilder,
+      (
+        AppliedCommand,
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand
+        >,
+      ),
+      AppliedCommand,
       PrefetchHooks Function()
     >;
 typedef $$SessionsTableCreateCompanionBuilder =
@@ -4009,6 +4307,8 @@ class $CourtQueueDatabaseManager {
       $$PlayersTableTableManager(_db, _db.players);
   $$PlayerProfileCommandsTableTableManager get playerProfileCommands =>
       $$PlayerProfileCommandsTableTableManager(_db, _db.playerProfileCommands);
+  $$AppliedCommandsTableTableManager get appliedCommands =>
+      $$AppliedCommandsTableTableManager(_db, _db.appliedCommands);
   $$SessionsTableTableManager get sessions =>
       $$SessionsTableTableManager(_db, _db.sessions);
   $$PlayerSessionsTableTableManager get playerSessions =>

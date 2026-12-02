@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../badminton_queue_db.dart';
+import 'applied_commands.dart';
 
 class SessionRepository {
   const SessionRepository(this._db);
@@ -258,11 +259,7 @@ class SessionRepository {
     DateTime now,
     Future<void> Function() action,
   ) => _db.transaction(() async {
-    final events = _db.sessionEvents;
-    final applied = await (_db.select(
-      events,
-    )..where((row) => row.cmdId.equals(cmdId))).getSingleOrNull();
-    if (applied != null) return;
+    if (!await claimCommand(_db, cmdId)) return;
 
     if (kind != SessionCommandKind.createSession) {
       final session = await _session(sessionId).getSingleOrNull();
@@ -279,7 +276,7 @@ class SessionRepository {
     }
 
     await _db
-        .into(events)
+        .into(_db.sessionEvents)
         .insert(
           SessionEventsCompanion.insert(
             cmdId: cmdId,
