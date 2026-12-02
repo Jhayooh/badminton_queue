@@ -1,4 +1,5 @@
 /// All money is integer centavos.
+library;
 
 /// Court rental comes from ONE source only, preventing double counting.
 sealed class CourtRental {
