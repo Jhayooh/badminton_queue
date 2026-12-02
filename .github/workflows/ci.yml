@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  dart:
+    name: Analyze and test (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [badminton_queue, badminton_queue_db]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+
+      - name: Skip if package does not exist yet
+        id: exists
+        run: |
+          if [ -f "${{ matrix.package }}/pubspec.yaml" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "Package ${{ matrix.package }} not found, skipping."
+          fi
+
+      - name: Install dependencies
+        if: steps.exists.outputs.found == 'true'
+        working-directory: ${{ matrix.package }}
+        run: dart pub get
+
+      - name: Analyze
+        if: steps.exists.outputs.found == 'true'
+        working-directory: ${{ matrix.package }}
+        run: dart analyze --fatal-infos
+
+      - name: Test
+        if: steps.exists.outputs.found == 'true'
+        working-directory: ${{ matrix.package }}
+        run: dart test
+
+  no-network-packages:
+    name: Local-only check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail if cloud or networking packages are declared
+        run: |
+          if grep -rEn "^\s*(supabase|supabase_flutter|firebase_[a-z_]+|cloud_firestore|http|dio|connectivity_plus):" --include=pubspec.yaml .; then
+            echo "Forbidden networking/cloud dependency found. CourtQueue is local-only."
+            exit 1
+          fi
+          echo "OK: no forbidden dependencies."

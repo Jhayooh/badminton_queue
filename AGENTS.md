@@ -1,6 +1,11 @@
 # AGENTS.md: CourtQueue
 
-Offline-first Flutter app for recreational badminton doubles: matchup generation, player queue, court scheduling, expense splitting and payment tracking. **All data lives on the device.** Full spec: `Updated_Project_Context` (PRD). Decisions and as-built details: `courtqueue_architecture_context.md` (**wins on conflict**).
+Offline-first Flutter app for recreational badminton doubles: matchup generation, player queue, court scheduling, expense splitting and payment tracking. **All data lives on the device.**
+
+## Read first
+- `docs/PRD.md`: full product spec (background).
+- `docs/courtqueue_architecture_context.md`: approved decisions and as-built details. **Wins on conflict with the PRD.**
+- Read the architecture file before starting any issue that touches scheduling, the database, or billing.
 
 ## Hard rules (never break)
 - **Local-only.** No Supabase, Firebase, cloud, auth, accounts, remote APIs, sync or network features. Do not add `connectivity_plus` or online indicators. Change this only if the user explicitly says so.
@@ -26,29 +31,44 @@ Engine layout (`badminton_queue/lib/src/`): `models/` · `events/` (sealed `Sess
 - Riverpod: one `sessionStateProvider` fed by Drift streams; everything else is a derived read-only provider.
 - Every write operation is one Drift transaction taking a `cmd_id` (duplicates are no-ops). `applySuggestions` rejects a stale session `version`.
 - DB guards: partial unique indexes (one in-progress match per court; unique `player_session_id WHERE is_locked`).
-- Billing count = players who were Present at any point (`ever_present`), organizer may override. Attendance and billing are separate concepts. `finalizeBilling` writes an immutable snapshot.
+- Billing count = players who were Present at any point (`ever_present`); organizer may override. Attendance and billing are separate concepts. `finalizeBilling` writes an immutable snapshot.
 - Compatibility rules are **data** (JSON in `scheduling_config`), not code.
 - Court visualization: isometric `CustomPainter`, no 3D package. Painter takes a plain view model, never the engine.
 
 ## Commands
+Run from the package folder you changed.
 ```
 dart pub get
-dart test                                   # run in each package folder
-dart run build_runner build                 # after any Drift schema change (db package)
 dart analyze
+dart test                          # engine and db packages
+flutter analyze && flutter test    # app/ (Phase 3+)
+dart run build_runner build        # after any Drift schema change (db package)
 ```
-The AI sandbox cannot run Dart. The user runs the commands and reports failures; do not claim code was tested unless the user confirms.
+- Run analyze and tests in **every package you touched** before committing. Fix failures. Do not open a PR with failing checks.
+- Generated files (`*.g.dart`) **are committed**. After a schema change, run `build_runner` and commit the output.
+- In the PR description, paste the commands you ran and their results. If you could not run something, say so explicitly. Never claim code was tested if it was not.
+
+## Git workflow
+- **One issue per run.** Read it with `gh issue view <n>`. Do only what it asks. Do not start other issues or the next phase.
+- Work on a branch named `issue-<n>-<short-slug>`. Never commit to `main`.
+- Small, focused commits. Open a PR with `gh pr create`; include `Closes #<n>`, a summary of what changed, the list of files changed, and the test output.
+- **NEVER merge a PR, push to `main`, or force-push.** The user reviews and merges.
+- If the issue is ambiguous, or conflicts with this file or the architecture file, stop and comment on the issue instead of guessing.
+- Do not edit `AGENTS.md` or `docs/courtqueue_architecture_context.md` unless the issue explicitly says to.
 
 ## Conventions
 - Plain immutable classes (`final` fields, `const` constructors). No freezed yet.
 - Feature-first app structure: `features/<name>/{presentation,domain,data}`.
 - Repositories hide Drift; widgets and domain services never run raw SQL.
 - Add tests with every behavior change: scheduling scenarios (late arrival, departure, break, early/late finish, simultaneous courts, invalid matchups), financial rounding/payments, DB transactions and constraints.
-- Keep code compact, avoid new dependencies, verify package versions before pinning, preserve working code (no unnecessary rewrites).
-- Prefer complete runnable files over fragments. State which files you will create or modify before large changes.
+- **Dependencies:** do not add or upgrade a dependency unless the issue says so. If one seems necessary, ask in the issue first. Never add networking packages (`http`, `dio`, `firebase_*`, `supabase*`, etc.).
+- Keep code compact and preserve working code (no unnecessary rewrites). Explain major architectural decisions in the PR before or while changing them.
 
-## Workflow
-Work **one phase at a time** and wait for the user's approval before starting the next. Explain major architectural decisions before changing them.
+## Definition of done
+Acceptance criteria in the issue are met; analyze is clean; tests pass and cover the new behavior; no new dependencies; no hard rule violated; PR opened, not merged.
+
+## Phases
+Work **one phase at a time**. Do not start a later phase's work until the user approves. Update the Status column only when the issue says to.
 
 | Phase | Scope | Status |
 |---|---|---|
