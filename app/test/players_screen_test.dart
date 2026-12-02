@@ -141,7 +141,17 @@ void main() {
     expect(find.text('2'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), 'Avery');
     await _selectSkill(tester, 1);
+    final commit = Completer<void>();
+    repository.pendingWrite = commit.future;
     await _tap(tester, 'Save');
+    expect(find.text('Player saved.'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Saving…'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Alex'), findsOneWidget);
+    expect(repository.players.single, _alex);
+
+    commit.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Player saved.'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Avery'), findsOneWidget);
     expect(find.text('Skill 1'), findsOneWidget);
     expect(repository.players.single.id, _alex.id);
@@ -161,7 +171,17 @@ void main() {
 
       await tester.tap(find.byTooltip('Delete Alex'));
       await tester.pumpAndSettle();
+      final commit = Completer<void>();
+      repository.pendingWrite = commit.future;
       await _tap(tester, 'Delete');
+      expect(find.text('Player deleted.'), findsNothing);
+      expect(find.widgetWithText(ListTile, 'Alex'), findsOneWidget);
+      final pending = find.widgetWithText(FilledButton, 'Deleting…');
+      expect(tester.widget<FilledButton>(pending).onPressed, isNull);
+      expect(repository.commandIds, hasLength(1));
+
+      commit.complete();
+      await tester.pumpAndSettle();
       expect(find.text('Player deleted.'), findsOneWidget);
       expect(find.text('No players yet.'), findsOneWidget);
     },
