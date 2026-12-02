@@ -122,6 +122,37 @@ void main() {
     expect(await db.select(db.sessionEvents).get(), events);
   });
 
+  testWidgets('rolls back a departure clear when its event write fails', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final session = await _openRoster(tester, db);
+    final now = DateTime.now().toUtc();
+    await SessionRepository(db).addPlayer(
+      cmdId: 'seed-member',
+      sessionId: session.id,
+      membershipId: 'member',
+      playerId: 'alex',
+      expectedDepartureAt: now.add(const Duration(hours: 1)),
+      now: now,
+    );
+    await tester.pumpAndSettle();
+    final member = await db.select(db.playerSessions).getSingle();
+    final updatedSession = await db.select(db.sessions).getSingle();
+    final events = await db.select(db.sessionEvents).get();
+    await db.customStatement("""
+      CREATE TRIGGER reject_event BEFORE INSERT ON session_events
+      BEGIN SELECT RAISE(ABORT, 'Event rejected'); END
+    """);
+
+    await _rosterAction(tester, 'Clear expected departure');
+    expect(find.text('Could not update expected departure.'), findsOneWidget);
+    expect(find.textContaining('Expected departure ·'), findsOneWidget);
+    expect(await db.select(db.playerSessions).getSingle(), member);
+    expect(await db.select(db.sessions).getSingle(), updatedSession);
+    expect(await db.select(db.sessionEvents).get(), events);
+  });
+
   testWidgets('adds a profile once and commits attendance transitions', (
     tester,
   ) async {
