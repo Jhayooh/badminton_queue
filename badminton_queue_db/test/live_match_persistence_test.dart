@@ -491,6 +491,62 @@ void main() {
           ),
         ),
       );
+      if (version == 6) {
+        await reopened.transaction(() async {
+          for (var i = 1; i <= 3; i++) {
+            await reopened
+                .into(reopened.players)
+                .insert(
+                  PlayersCompanion.insert(
+                    id: 'player-$i',
+                    name: 'Player $i',
+                    skillLevel: 3,
+                  ),
+                );
+            await reopened
+                .into(reopened.playerSessions)
+                .insert(
+                  PlayerSessionsCompanion.insert(
+                    id: 'member-$i',
+                    sessionId: 'session',
+                    playerId: 'player-$i',
+                    status: AttendanceStatus.playing,
+                  ),
+                );
+            await assignments.insert(
+              MatchPlayersCompanion.insert(
+                matchId: active.id,
+                playerSessionId: 'member-$i',
+                team: i == 1 ? MatchTeam.a : MatchTeam.b,
+                isLocked: const Value(true),
+              ),
+            );
+          }
+        });
+        final repository = SessionRepository(reopened);
+        final end = start.add(const Duration(minutes: 2));
+        await repository.completeMatch(
+          cmdId: 'complete-upgraded-match',
+          sessionId: 'session',
+          matchId: active.id,
+          now: end,
+        );
+        final completed = await (reopened.select(
+          reopened.matches,
+        )..where((row) => row.id.equals(active.id))).getSingle();
+        expect(completed.status, MatchStatus.completed);
+        expect(completed.playedDurationMs, 55000);
+        expect(completed.pausedTotalMs, 65000);
+        expect(
+          await reopened.select(reopened.playerGameHistory).get(),
+          hasLength(4),
+        );
+        final event =
+            await (reopened.select(reopened.sessionEvents)
+                  ..where((row) => row.cmdId.equals('complete-upgraded-match')))
+                .getSingle();
+        expect(event.matchId, active.id);
+      }
     });
   }
 }
