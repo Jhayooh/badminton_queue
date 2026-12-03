@@ -197,6 +197,69 @@ void main() {
     expect(await db.select(db.sessionEvents).get(), hasLength(2));
   });
 
+  test(
+    'simultaneous replay records one start and keeps the first time',
+    () async {
+      await seedMatch('first');
+      final firstTime = now.add(const Duration(milliseconds: 731));
+      await Future.wait([
+        start('first', at: firstTime),
+        start('first', at: firstTime.add(const Duration(seconds: 1))),
+      ]);
+      expect(
+        (await db.select(db.matches).getSingle()).actualStartAt,
+        firstTime.millisecondsSinceEpoch,
+      );
+      final event =
+          await (db.select(db.sessionEvents)..where(
+                (row) => row.kind.equalsValue(SessionCommandKind.startMatch),
+              ))
+              .getSingle();
+      expect(event.occurredAt, firstTime.millisecondsSinceEpoch);
+      expect((await db.select(db.sessions).getSingle()).version, 2);
+      expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    },
+  );
+
+  test('simultaneous starts cannot share a player across courts', () async {
+    await seedMatch('first');
+    await seedMatch('second', court: 'court-2', players: [3, 4, 5, 6]);
+    final results = await Future.wait([
+      for (final id in ['first', 'second'])
+        start(id).then<Object?>((_) => null, onError: (Object error) => error),
+    ]);
+    expect(results.first, isNull);
+    expect(results.last, isA<StateError>());
+    final rejected = await (db.select(
+      db.matches,
+    )..where((row) => row.id.equals('second'))).getSingle();
+    expect(rejected.status, MatchStatus.confirmed);
+    expect(rejected.actualStartAt, isNull);
+    final assignments = await (db.select(
+      db.matchPlayers,
+    )..where((row) => row.matchId.equals('second'))).get();
+    expect(assignments.map((row) => row.isLocked), everyElement(false));
+    final members = await (db.select(
+      db.playerSessions,
+    )..where((row) => row.id.isIn(['member-4', 'member-5', 'member-6']))).get();
+    expect(members.where((member) => member.status.isWaiting), hasLength(3));
+    expect((await db.select(db.sessions).getSingle()).version, 2);
+    expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    expect(await db.select(db.sessionEvents).get(), hasLength(2));
+  });
+
+  test('rejects local time atomically and accepts a UTC retry', () async {
+    await seedMatch('first');
+    final before = await snapshot();
+    await expectLater(start('first', at: now.toLocal()), throwsArgumentError);
+    expect(await snapshot(), before);
+    await start('first');
+    expect(
+      (await db.select(db.matches).getSingle()).actualStartAt,
+      now.millisecondsSinceEpoch,
+    );
+  });
+
   test('a competing locked assignment rolls back the match update', () async {
     await seedMatch('first');
     await seedMatch(
