@@ -46,6 +46,14 @@ class SessionScreen extends ConsumerWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: () => context.pushNamed(
+                      'sessionQueue',
+                      pathParameters: {'id': id},
+                    ),
+                    icon: const Icon(Icons.people_outline),
+                    label: const Text('Queue'),
+                  ),
                   FilledButton.icon(
                     onPressed: () => showDialog<bool>(
                       context: context,

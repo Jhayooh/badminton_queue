@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/players/presentation/players_screen.dart';
+import 'features/queue/presentation/queue_screen.dart';
 import 'features/sessions/presentation/session_screen.dart';
 import 'features/sessions/presentation/sessions_screen.dart';
 
@@ -23,6 +24,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'session',
             builder: (_, state) =>
                 SessionScreen(id: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'queue',
+                name: 'sessionQueue',
+                builder: (_, state) =>
+                    QueueScreen(sessionId: state.pathParameters['id']!),
+              ),
+            ],
           ),
         ],
       ),
