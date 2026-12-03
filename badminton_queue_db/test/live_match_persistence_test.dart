@@ -190,24 +190,60 @@ void main() {
       expect(assignment.team, MatchTeam.a);
       expect(assignment.isLocked, isTrue);
 
-      Future<int> insertMatch(String id, String courtId, MatchStatus status) =>
-          reopened
-              .into(reopened.matches)
-              .insert(
-                MatchesCompanion.insert(
-                  id: id,
-                  sessionId: 'session',
-                  courtId: Value(courtId),
-                  status: status,
-                  origin: MatchOrigin.auto,
-                  expectedDurationSec: 900,
-                  actualStartAt: const Value(startMs),
-                ),
-              );
+      Future<int> insertMatch(
+        String id,
+        String courtId,
+        MatchStatus status, {
+        String sessionId = 'session',
+      }) => reopened
+          .into(reopened.matches)
+          .insert(
+            MatchesCompanion.insert(
+              id: id,
+              sessionId: sessionId,
+              courtId: Value(courtId),
+              status: status,
+              origin: MatchOrigin.auto,
+              expectedDurationSec: 900,
+              actualStartAt: const Value(startMs),
+            ),
+          );
       await expectLater(
         insertMatch('missing-court', 'missing', MatchStatus.inProgress),
         throwsA(containsSqlError('FOREIGN KEY constraint failed')),
       );
+      await SessionRepository(reopened).createSession(
+        cmdId: 'create-other-session',
+        sessionId: 'other-session',
+        details: details,
+        now: start,
+      );
+      await expectLater(
+        insertMatch(
+          'cross-session-court',
+          'court',
+          MatchStatus.suggested,
+          sessionId: 'other-session',
+        ),
+        throwsA(containsSqlError('FOREIGN KEY constraint failed')),
+      );
+      for (final (matchId, memberId) in [
+        ('missing-match', 'member'),
+        ('active', 'missing-member'),
+      ]) {
+        await expectLater(
+          reopened
+              .into(reopened.matchPlayers)
+              .insert(
+                MatchPlayersCompanion.insert(
+                  matchId: matchId,
+                  playerSessionId: memberId,
+                  team: MatchTeam.a,
+                ),
+              ),
+          throwsA(containsSqlError('FOREIGN KEY constraint failed')),
+        );
+      }
       await expectLater(
         insertMatch('second-active', 'court', MatchStatus.inProgress),
         throwsA(containsSqlError('UNIQUE constraint failed: matches.court_id')),
