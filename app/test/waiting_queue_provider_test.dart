@@ -4,6 +4,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,5 +106,23 @@ void main() {
     expect(afterReturn.last.elapsedWait(returned), Duration.zero);
     await setStatus('leave', 'c', AttendanceStatus.departed, returned);
     await expectIds(['a', 'b']);
+
+    await setStatus('playing', 'a', AttendanceStatus.playing, returned);
+    await expectIds(['b']);
+    await setStatus('rejoin', 'c', AttendanceStatus.present, returned);
+    final withFutureStart = await expectIds(['b', 'c']);
+    expect(withFutureStart.last.elapsedWait(later), Duration.zero);
+
+    // Exercise stored memberships whose wait start is missing.
+    await (database.update(database.playerSessions)
+          ..where((member) => member.id.equals('b')))
+        .write(const PlayerSessionsCompanion(waitingSince: Value(null)));
+    final withMissingStart = await expectIds(['c', 'b']);
+    expect(withMissingStart.last.elapsedWait(returned), isNull);
+
+    await (database.update(database.playerSessions)
+          ..where((member) => member.id.equals('c')))
+        .write(const PlayerSessionsCompanion(waitingSince: Value(null)));
+    await expectIds(['b', 'c']);
   });
 }
