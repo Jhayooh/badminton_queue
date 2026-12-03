@@ -1,12 +1,40 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:badminton_queue_db/badminton_queue_db.dart' show SessionState;
 import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
+import 'package:court_queue/features/queue/presentation/queue_screen.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('retry reloads the upstream session state after a read error', (
+    tester,
+  ) async {
+    var reads = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionStateProvider('session').overrideWith((ref) {
+            reads++;
+            if (reads == 1) {
+              return Stream<SessionState?>.error(StateError('read failed'));
+            }
+            return Stream.value(const SessionState(players: [], courts: []));
+          }),
+        ],
+        child: const MaterialApp(home: QueueScreen(sessionId: 'session')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    await tester.tap(find.text('Could not load queue. Retry'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.text('No players waiting.'), findsOneWidget);
+  });
+
   testWidgets('session queue route renders state and rows in provider order', (
     tester,
   ) async {
