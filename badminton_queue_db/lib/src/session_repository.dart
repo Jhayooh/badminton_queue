@@ -300,6 +300,92 @@ class SessionRepository {
     },
   );
 
+  /// Starts a previously confirmed doubles match using its stored assignments.
+  Future<void> startMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.startMatch,
+    now,
+    () async {
+      if (!now.isUtc) {
+        throw ArgumentError.value(now, 'now', 'Must be UTC');
+      }
+
+      final matches = _db.matches;
+      final match =
+          await (_db.select(matches)..where(
+                (row) =>
+                    row.id.equals(matchId) & row.sessionId.equals(sessionId),
+              ))
+              .getSingleOrNull();
+      if (match == null ||
+          (match.status != MatchStatus.confirmed &&
+              match.status != MatchStatus.ready)) {
+        throw StateError('Match $matchId must be confirmed or ready');
+      }
+
+      final courtId = match.courtId;
+      final court = courtId == null
+          ? null
+          : await (_db.select(_db.courts)..where(
+                  (row) =>
+                      row.id.equals(courtId) & row.sessionId.equals(sessionId),
+                ))
+                .getSingleOrNull();
+      if (court == null || !court.isOperational) {
+        throw StateError('Match $matchId requires an operational court');
+      }
+
+      final assignments = _db.matchPlayers;
+      final roster = await (_db.select(
+        assignments,
+      )..where((row) => row.matchId.equals(matchId))).get();
+      // The assignment primary key guarantees distinct members within a match.
+      if (roster.length != 4 ||
+          roster.where((assignment) => assignment.team == MatchTeam.a).length !=
+              2) {
+        throw StateError('Match $matchId requires two teams of two');
+      }
+      final memberIds = roster.map((assignment) => assignment.playerSessionId);
+      final members = _db.playerSessions;
+      final eligible =
+          await (_db.select(members)..where(
+                (row) =>
+                    row.id.isIn(memberIds) &
+                    row.sessionId.equals(sessionId) &
+                    row.removedAt.isNull(),
+              ))
+              .get();
+      if (eligible.length != 4 ||
+          eligible.any((member) => !member.status.isWaiting)) {
+        throw StateError(
+          'Match $matchId requires four present or waiting players',
+        );
+      }
+
+      await (_db.update(matches)..where((row) => row.id.equals(matchId))).write(
+        MatchesCompanion(
+          status: const Value(MatchStatus.inProgress),
+          actualStartAt: Value(now.millisecondsSinceEpoch),
+        ),
+      );
+      await (_db.update(assignments)
+            ..where((row) => row.matchId.equals(matchId)))
+          .write(const MatchPlayersCompanion(isLocked: Value(true)));
+      await (_db.update(members)..where((row) => row.id.isIn(memberIds))).write(
+        const PlayerSessionsCompanion(
+          status: Value(AttendanceStatus.playing),
+          waitingSince: Value(null),
+        ),
+      );
+    },
+  );
+
   SimpleSelectStatement<$SessionsTable, Session> _session(String id) =>
       _db.select(_db.sessions)
         ..where((row) => row.id.equals(id) & row.deletedAt.isNull());
@@ -348,6 +434,10 @@ class SessionRepository {
       final session = await _session(sessionId).getSingleOrNull();
       if (session == null) {
         throw StateError('Session $sessionId does not exist');
+      }
+      if (kind == SessionCommandKind.startMatch &&
+          session.status != SessionStatus.active) {
+        throw StateError('Session $sessionId is not active');
       }
       await action();
       await _writeSession(

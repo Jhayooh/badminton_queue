@@ -24,6 +24,7 @@ enum SessionCommandKind {
   updateExpectedTimes,
   setPlayerStatus,
   removePlayer,
+  startMatch,
 }
 
 class SessionDetails {

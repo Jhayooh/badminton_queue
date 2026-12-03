@@ -1,0 +1,373 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:test/test.dart';
+
+import 'live_match_persistence_test.dart' show containsSqlError;
+
+void main() {
+  final now = DateTime.utc(2026, 12, 3, 10, 15);
+  late CourtQueueDatabase db;
+  late SessionRepository repository;
+
+  setUp(() async {
+    db = CourtQueueDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    repository = SessionRepository(db);
+    await repository.createSession(
+      cmdId: 'session',
+      sessionId: 'session',
+      details: SessionDetails(
+        name: 'Club night',
+        status: SessionStatus.active,
+        plannedStartAt: now,
+        plannedEndAt: now.add(const Duration(hours: 2)),
+        defaultMatchDurationMinutes: 15,
+      ),
+      now: now,
+    );
+    for (final number in [1, 2]) {
+      await db
+          .into(db.courts)
+          .insert(
+            CourtsCompanion.insert(
+              id: 'court-$number',
+              sessionId: 'session',
+              number: number,
+            ),
+          );
+    }
+    for (var i = 0; i < 8; i++) {
+      await db
+          .into(db.players)
+          .insert(
+            PlayersCompanion.insert(
+              id: 'player-$i',
+              name: 'Player $i',
+              skillLevel: 2,
+            ),
+          );
+      await db
+          .into(db.playerSessions)
+          .insert(
+            PlayerSessionsCompanion.insert(
+              id: 'member-$i',
+              sessionId: 'session',
+              playerId: 'player-$i',
+              status: i.isEven
+                  ? AttendanceStatus.present
+                  : AttendanceStatus.waiting,
+              waitingSince: Value(now.millisecondsSinceEpoch - 1000),
+              everPresent: const Value(true),
+            ),
+          );
+    }
+  });
+
+  Future<void> seedMatch(
+    String id, {
+    String? court = 'court-1',
+    MatchStatus status = MatchStatus.confirmed,
+    List<int> players = const [0, 1, 2, 3],
+    int teamASize = 2,
+    bool locked = false,
+  }) async {
+    await db
+        .into(db.matches)
+        .insert(
+          MatchesCompanion.insert(
+            id: id,
+            sessionId: 'session',
+            courtId: Value(court),
+            status: status,
+            origin: MatchOrigin.confirmed,
+            expectedDurationSec: 900,
+          ),
+        );
+    for (final (index, player) in players.indexed) {
+      await db
+          .into(db.matchPlayers)
+          .insert(
+            MatchPlayersCompanion.insert(
+              matchId: id,
+              playerSessionId: 'member-$player',
+              team: index < teamASize ? MatchTeam.a : MatchTeam.b,
+              isLocked: Value(locked),
+            ),
+          );
+    }
+  }
+
+  Future<void> start(String matchId, {String? cmdId, DateTime? at}) =>
+      repository.startMatch(
+        cmdId: cmdId ?? 'start-$matchId',
+        sessionId: 'session',
+        matchId: matchId,
+        now: at ?? now,
+      );
+
+  Future<List<Object>> snapshot() async => [
+    await db.select(db.matches).get(),
+    await db.select(db.matchPlayers).get(),
+    await db.select(db.playerSessions).get(),
+    await db.select(db.sessions).get(),
+    await db.select(db.sessionEvents).get(),
+    await db.select(db.appliedCommands).get(),
+  ];
+
+  test(
+    'starts confirmed match, preserves teams and ignores shared command IDs',
+    () async {
+      await seedMatch('first', locked: true);
+      final before = await snapshot();
+      await start('first', cmdId: 'session');
+      expect(await snapshot(), before);
+      await start('first');
+      final match = await db.select(db.matches).getSingle();
+      expect(match.status, MatchStatus.inProgress);
+      expect(match.actualStartAt, now.millisecondsSinceEpoch);
+      final assignments = await db.select(db.matchPlayers).get();
+      expect(
+        {for (final row in assignments) row.playerSessionId: row.team},
+        {
+          'member-0': MatchTeam.a,
+          'member-1': MatchTeam.a,
+          'member-2': MatchTeam.b,
+          'member-3': MatchTeam.b,
+        },
+      );
+      expect(assignments.every((row) => row.isLocked), isTrue);
+      final roster = await db.select(db.playerSessions).get();
+      for (final member in roster.take(4)) {
+        expect(member.status, AttendanceStatus.playing);
+        expect(member.waitingSince, isNull);
+        expect(member.everPresent, isTrue);
+      }
+      expect((await db.select(db.sessions).getSingle()).version, 2);
+      final event = await (db.select(
+        db.sessionEvents,
+      )..where((row) => row.cmdId.equals('start-first'))).getSingle();
+      expect(event.kind, SessionCommandKind.startMatch);
+      expect(event.sessionId, 'session');
+      expect(event.occurredAt, now.millisecondsSinceEpoch);
+      final after = await snapshot();
+      await start('first', at: now.add(const Duration(minutes: 1)));
+      expect(await snapshot(), after);
+    },
+  );
+
+  test('simultaneous starts on separate courts both commit', () async {
+    await seedMatch('first');
+    await seedMatch(
+      'second',
+      court: 'court-2',
+      status: MatchStatus.ready,
+      players: [4, 5, 6, 7],
+    );
+    await Future.wait([start('first'), start('second')]);
+    expect(
+      (await db.select(db.matches).get()).map((row) => row.status),
+      everyElement(MatchStatus.inProgress),
+    );
+    expect(
+      (await db.select(db.matchPlayers).get()).map((row) => row.isLocked),
+      everyElement(true),
+    );
+    expect((await db.select(db.sessions).getSingle()).version, 3);
+  });
+
+  test('simultaneous starts on one court commit only once', () async {
+    await seedMatch('first');
+    await seedMatch('second', players: [4, 5, 6, 7]);
+    final results = await Future.wait([
+      for (final id in ['first', 'second'])
+        start(id).then<Object?>((_) => null, onError: (Object error) => error),
+    ]);
+    expect(
+      results.whereType<Exception>().single,
+      containsSqlError('UNIQUE constraint failed: matches.court_id'),
+    );
+    final matches = await db.select(db.matches).get();
+    final rejected = matches.singleWhere(
+      (row) => row.status == MatchStatus.confirmed,
+    );
+    expect(rejected.actualStartAt, isNull);
+    expect((await db.select(db.sessions).getSingle()).version, 2);
+    expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    expect(await db.select(db.sessionEvents).get(), hasLength(2));
+  });
+
+  test(
+    'simultaneous replay records one start and keeps the first time',
+    () async {
+      await seedMatch('first');
+      final firstTime = now.add(const Duration(milliseconds: 731));
+      await Future.wait([
+        start('first', at: firstTime),
+        start('first', at: firstTime.add(const Duration(seconds: 1))),
+      ]);
+      expect(
+        (await db.select(db.matches).getSingle()).actualStartAt,
+        firstTime.millisecondsSinceEpoch,
+      );
+      final event =
+          await (db.select(db.sessionEvents)..where(
+                (row) => row.kind.equalsValue(SessionCommandKind.startMatch),
+              ))
+              .getSingle();
+      expect(event.occurredAt, firstTime.millisecondsSinceEpoch);
+      expect((await db.select(db.sessions).getSingle()).version, 2);
+      expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    },
+  );
+
+  test('simultaneous starts cannot share a player across courts', () async {
+    await seedMatch('first');
+    await seedMatch('second', court: 'court-2', players: [3, 4, 5, 6]);
+    final results = await Future.wait([
+      for (final id in ['first', 'second'])
+        start(id).then<Object?>((_) => null, onError: (Object error) => error),
+    ]);
+    expect(results.first, isNull);
+    expect(results.last, isA<StateError>());
+    final rejected = await (db.select(
+      db.matches,
+    )..where((row) => row.id.equals('second'))).getSingle();
+    expect(rejected.status, MatchStatus.confirmed);
+    expect(rejected.actualStartAt, isNull);
+    final assignments = await (db.select(
+      db.matchPlayers,
+    )..where((row) => row.matchId.equals('second'))).get();
+    expect(assignments.map((row) => row.isLocked), everyElement(false));
+    final members = await (db.select(
+      db.playerSessions,
+    )..where((row) => row.id.isIn(['member-4', 'member-5', 'member-6']))).get();
+    expect(members.where((member) => member.status.isWaiting), hasLength(3));
+    expect((await db.select(db.sessions).getSingle()).version, 2);
+    expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    expect(await db.select(db.sessionEvents).get(), hasLength(2));
+  });
+
+  test('rejects local time atomically and accepts a UTC retry', () async {
+    await seedMatch('first');
+    final before = await snapshot();
+    await expectLater(start('first', at: now.toLocal()), throwsArgumentError);
+    expect(await snapshot(), before);
+    await start('first');
+    expect(
+      (await db.select(db.matches).getSingle()).actualStartAt,
+      now.millisecondsSinceEpoch,
+    );
+  });
+
+  test('a competing locked assignment rolls back the match update', () async {
+    await seedMatch('first');
+    await seedMatch(
+      'second',
+      court: 'court-2',
+      players: [3, 4, 5, 6],
+      locked: true,
+    );
+    final before = await snapshot();
+    await expectLater(
+      start('first'),
+      throwsA(
+        containsSqlError(
+          'UNIQUE constraint failed: match_players.player_session_id',
+        ),
+      ),
+    );
+    expect(await snapshot(), before);
+  });
+
+  test('late event failure rolls back all changes and allows retry', () async {
+    await seedMatch('first');
+    await db.customStatement("""
+      CREATE TRIGGER reject_start_event BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'startMatch'
+      BEGIN SELECT RAISE(ABORT, 'start event rejected'); END
+    """);
+    final before = await snapshot();
+    await expectLater(
+      start('first'),
+      throwsA(containsSqlError('start event rejected')),
+    );
+    expect(await snapshot(), before);
+    await db.customStatement('DROP TRIGGER reject_start_event');
+    await start('first');
+    expect(
+      (await db.select(db.matches).getSingle()).status,
+      MatchStatus.inProgress,
+    );
+  });
+
+  for (final status in [
+    MatchStatus.suggested,
+    MatchStatus.completed,
+    MatchStatus.cancelled,
+  ]) {
+    test('rejects a $status match atomically', () async {
+      await seedMatch('first', status: status);
+      final before = await snapshot();
+      await expectLater(start('first'), throwsStateError);
+      expect(await snapshot(), before);
+    });
+  }
+
+  test('rejects invalid team sizes and an unassigned court', () async {
+    await seedMatch('short', players: [0, 1, 2]);
+    await seedMatch('uneven', teamASize: 3);
+    await seedMatch('unassigned', court: null);
+    final before = await snapshot();
+    for (final id in ['short', 'uneven', 'unassigned']) {
+      await expectLater(start(id), throwsStateError);
+      expect(await snapshot(), before);
+    }
+  });
+
+  test(
+    'rejects nonoperational courts, unavailable members and inactive sessions',
+    () async {
+      await seedMatch('first');
+      await (db.update(db.courts)..where((row) => row.id.equals('court-1')))
+          .write(const CourtsCompanion(isOperational: Value(false)));
+      final closedCourt = await snapshot();
+      await expectLater(start('first'), throwsStateError);
+      expect(await snapshot(), closedCourt);
+      await db
+          .update(db.courts)
+          .write(const CourtsCompanion(isOperational: Value(true)));
+
+      final member = db.update(db.playerSessions)
+        ..where((row) => row.id.equals('member-0'));
+      for (final status in [
+        AttendanceStatus.expected,
+        AttendanceStatus.playing,
+        AttendanceStatus.onBreak,
+        AttendanceStatus.departed,
+      ]) {
+        await member.write(PlayerSessionsCompanion(status: Value(status)));
+        final before = await snapshot();
+        await expectLater(start('first'), throwsStateError);
+        expect(await snapshot(), before);
+      }
+      await member.write(
+        PlayerSessionsCompanion(
+          status: const Value(AttendanceStatus.present),
+          removedAt: Value(now.millisecondsSinceEpoch),
+        ),
+      );
+      final removed = await snapshot();
+      await expectLater(start('first'), throwsStateError);
+      expect(await snapshot(), removed);
+      await member.write(const PlayerSessionsCompanion(removedAt: Value(null)));
+
+      await db
+          .update(db.sessions)
+          .write(const SessionsCompanion(status: Value(SessionStatus.ended)));
+      final ended = await snapshot();
+      await expectLater(start('first'), throwsStateError);
+      expect(await snapshot(), ended);
+    },
+  );
+}
