@@ -109,11 +109,230 @@ void main() {
   Future<List<Object>> snapshot() async => [
     await db.select(db.matches).get(),
     await db.select(db.matchPlayers).get(),
+    await db.select(db.playerGameHistory).get(),
     await db.select(db.playerSessions).get(),
     await db.select(db.sessions).get(),
     await db.select(db.sessionEvents).get(),
     await db.select(db.appliedCommands).get(),
   ];
+
+  group('completeMatch', () {
+    final end = now.add(const Duration(minutes: 10, milliseconds: 123));
+
+    Future<void> complete({
+      String id = 'first',
+      String cmdId = 'complete-first',
+      DateTime? at,
+    }) => repository.completeMatch(
+      cmdId: cmdId,
+      sessionId: 'session',
+      matchId: id,
+      now: at ?? end,
+    );
+
+    setUp(() async {
+      await seedMatch('first');
+    });
+
+    test(
+      'records teams and played time, and frees the court and players',
+      () async {
+        await start('first');
+        await db
+            .update(db.matches)
+            .write(const MatchesCompanion(pausedTotalMs: Value(5000)));
+        final before = await snapshot();
+        await complete(cmdId: 'start-first');
+        expect(await snapshot(), before);
+        await complete();
+
+        final match = await db.select(db.matches).getSingle();
+        expect(match.status, MatchStatus.completed);
+        expect(match.courtId, 'court-1');
+        expect(match.actualStartAt, now.millisecondsSinceEpoch);
+        expect(match.actualEndAt, end.millisecondsSinceEpoch);
+        expect(match.playedDurationMs, 595123);
+        expect(match.pausedTotalMs, 5000);
+        final assignments = await db.select(db.matchPlayers).get();
+        final history = await db.select(db.playerGameHistory).get();
+        const teams = {
+          'member-0': MatchTeam.a,
+          'member-1': MatchTeam.a,
+          'member-2': MatchTeam.b,
+          'member-3': MatchTeam.b,
+        };
+        expect({
+          for (final row in assignments) row.playerSessionId: row.team,
+        }, teams);
+        expect({
+          for (final row in history) row.playerSessionId: row.team,
+        }, teams);
+        expect(assignments.map((row) => row.isLocked), everyElement(false));
+        expect(history.map((row) => row.matchId), everyElement('first'));
+        final roster = await db.select(db.playerSessions).get();
+        for (final member in roster.where((row) => teams.containsKey(row.id))) {
+          expect(member.status, AttendanceStatus.waiting);
+          expect(member.waitingSince, end.millisecondsSinceEpoch);
+          expect(member.everPresent, isTrue);
+        }
+        final event = await (db.select(
+          db.sessionEvents,
+        )..where((row) => row.cmdId.equals('complete-first'))).getSingle();
+        expect(event.kind, SessionCommandKind.completeMatch);
+        expect(event.sessionId, 'session');
+        expect(event.matchId, 'first');
+        expect(event.occurredAt, end.millisecondsSinceEpoch);
+        expect((await db.select(db.sessions).getSingle()).version, 3);
+
+        final after = await snapshot();
+        await complete(at: end.toLocal());
+        expect(await snapshot(), after);
+        await seedMatch('next');
+        await start('next', at: end);
+      },
+    );
+
+    test(
+      'includes a still-open pause and preserves changed attendance',
+      () async {
+        await start('first');
+        final pausedAt = end.subtract(const Duration(minutes: 2));
+        await db
+            .update(db.matches)
+            .write(
+              MatchesCompanion(
+                pausedAt: Value(pausedAt.millisecondsSinceEpoch),
+                pausedTotalMs: const Value(5000),
+              ),
+            );
+        await repository.setPlayerStatus(
+          cmdId: 'depart',
+          sessionId: 'session',
+          membershipId: 'member-0',
+          status: AttendanceStatus.departed,
+          now: pausedAt,
+        );
+        final member = db.select(db.playerSessions)
+          ..where((row) => row.id.equals('member-0'));
+        final departed = await member.getSingle();
+        await complete();
+        final match = await db.select(db.matches).getSingle();
+        expect(match.pausedAt, isNull);
+        expect(match.pausedTotalMs, 125000);
+        expect(match.playedDurationMs, 475123);
+        expect(await member.getSingle(), departed);
+        expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+      },
+    );
+
+    test('rejects invalid state, timing and assignments atomically', () async {
+      Future<void> rejects(
+        Future<void> Function() command,
+        Matcher error,
+      ) async {
+        final before = await snapshot();
+        await expectLater(command(), error);
+        expect(await snapshot(), before);
+      }
+
+      await rejects(() => complete(), throwsStateError);
+      await start('first');
+      await rejects(() => complete(at: end.toLocal()), throwsArgumentError);
+      await rejects(
+        () => complete(at: now.subtract(const Duration(milliseconds: 1))),
+        throwsStateError,
+      );
+      final match = db.update(db.matches);
+      await match.write(const MatchesCompanion(pausedTotalMs: Value(600124)));
+      await rejects(() => complete(), throwsStateError);
+      await match.write(
+        MatchesCompanion(
+          pausedTotalMs: const Value(0),
+          pausedAt: Value(end.millisecondsSinceEpoch + 1),
+        ),
+      );
+      await rejects(() => complete(), throwsStateError);
+      await match.write(const MatchesCompanion(pausedAt: Value(null)));
+
+      final assignment = db.update(db.matchPlayers)
+        ..where((row) => row.playerSessionId.equals('member-0'));
+      await assignment.write(
+        const MatchPlayersCompanion(isLocked: Value(false)),
+      );
+      await rejects(() => complete(), throwsStateError);
+      await assignment.write(
+        const MatchPlayersCompanion(
+          isLocked: Value(true),
+          team: Value(MatchTeam.b),
+        ),
+      );
+      await rejects(() => complete(), throwsStateError);
+      await (db.delete(
+        db.matchPlayers,
+      )..where((row) => row.playerSessionId.equals('member-0'))).go();
+      await rejects(() => complete(), throwsStateError);
+      await db
+          .into(db.matchPlayers)
+          .insert(
+            MatchPlayersCompanion.insert(
+              matchId: 'first',
+              playerSessionId: 'member-0',
+              team: MatchTeam.a,
+              isLocked: const Value(true),
+            ),
+          );
+      await complete();
+    });
+
+    test(
+      'late event failure rolls back history and leaves the ID retryable',
+      () async {
+        await start('first');
+        await db.customStatement("""
+        CREATE TRIGGER reject_completion_event BEFORE INSERT ON session_events
+        WHEN NEW.kind = 'completeMatch'
+        BEGIN SELECT RAISE(ABORT, 'completion event rejected'); END
+      """);
+        final before = await snapshot();
+        await expectLater(
+          complete(),
+          throwsA(containsSqlError('completion event rejected')),
+        );
+        expect(await snapshot(), before);
+        await db.customStatement('DROP TRIGGER reject_completion_event');
+        await complete();
+        expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+      },
+    );
+
+    test('one completion wins when commands race for the same match', () async {
+      await start('first');
+      final results = await Future.wait([
+        complete().then<Object?>((_) => null, onError: (Object error) => error),
+        complete(
+          cmdId: 'competing',
+        ).then<Object?>((_) => null, onError: (Object error) => error),
+        complete().then<Object?>((_) => null, onError: (Object error) => error),
+      ]);
+      expect(results, [null, isA<StateError>(), null]);
+      expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+      expect(await db.select(db.appliedCommands).get(), hasLength(3));
+      expect(await db.select(db.sessionEvents).get(), hasLength(3));
+      expect((await db.select(db.sessions).getSingle()).version, 3);
+    });
+
+    test('simultaneous completions on different courts both commit', () async {
+      await seedMatch('second', court: 'court-2', players: [4, 5, 6, 7]);
+      await start('first');
+      await start('second');
+      await Future.wait([
+        complete(),
+        complete(id: 'second', cmdId: 'complete-second'),
+      ]);
+      expect(await db.select(db.playerGameHistory).get(), hasLength(8));
+      expect((await db.select(db.sessions).getSingle()).version, 5);
+    });
+  });
 
   test(
     'starts confirmed match, preserves teams and ignores shared command IDs',

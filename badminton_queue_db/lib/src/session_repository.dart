@@ -25,9 +25,8 @@ class SessionRepository {
   /// Missing and soft-deleted sessions emit null. Roster order is by membership
   /// ID, which is also the engine's player identity within the session.
   ///
-  /// Phase 3 has no court, match or game history rows. Courts and matches are
-  /// empty, and game counts, play minutes and teammate/opponent counts use
-  /// the engine's zero and empty defaults.
+  /// This projection supplies the roster. Courts, matches and game history
+  /// still use the engine's empty and zero defaults.
   Stream<SessionState?> watchSessionState(String sessionId) {
     final sessions = _db.sessions;
     final members = _db.playerSessions;
@@ -386,6 +385,102 @@ class SessionRepository {
     },
   );
 
+  /// Completes a live doubles match. The completion event carries the match
+  /// ID and end time; its retained match row identifies the freed court.
+  Future<void> completeMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.completeMatch,
+    now,
+    () async {
+      if (!now.isUtc) {
+        throw ArgumentError.value(now, 'now', 'Must be UTC');
+      }
+
+      final matches = _db.matches;
+      final matchQuery = _db.select(matches)
+        ..where(
+          (row) => row.id.equals(matchId) & row.sessionId.equals(sessionId),
+        );
+      final match = await matchQuery.getSingleOrNull();
+      if (match == null || match.status != MatchStatus.inProgress) {
+        throw StateError('Match $matchId must be in progress');
+      }
+
+      final end = now.millisecondsSinceEpoch;
+      final start = match.actualStartAt;
+      final playUntil = match.pausedAt ?? end;
+      final paused = match.pausedTotalMs;
+      if (start == null ||
+          match.actualEndAt != null ||
+          playUntil < start ||
+          playUntil > end ||
+          paused < 0 ||
+          paused > playUntil - start) {
+        throw StateError('Match $matchId has invalid completion timestamps');
+      }
+
+      final assignments = _db.matchPlayers;
+      final roster = await (_db.select(
+        assignments,
+      )..where((row) => row.matchId.equals(matchId))).get();
+      if (roster.length != 4 ||
+          roster.where((row) => row.team == MatchTeam.a).length != 2 ||
+          roster.any((row) => !row.isLocked)) {
+        throw StateError('Match $matchId requires two locked teams of two');
+      }
+      final memberIds = roster.map((row) => row.playerSessionId);
+      final members = _db.playerSessions;
+      final inMatch =
+          members.id.isIn(memberIds) & members.sessionId.equals(sessionId);
+      if ((await (_db.select(members)..where((_) => inMatch)).get()).length !=
+          4) {
+        throw StateError(
+          'Match $matchId requires four members of session $sessionId',
+        );
+      }
+
+      await (_db.update(matches)..where((row) => row.id.equals(matchId))).write(
+        MatchesCompanion(
+          status: const Value(MatchStatus.completed),
+          actualEndAt: Value(end),
+          playedDurationMs: Value(playUntil - start - paused),
+          pausedAt: const Value(null),
+          pausedTotalMs: Value(paused + (end - playUntil)),
+        ),
+      );
+      await _db.batch((batch) {
+        batch.insertAll(_db.playerGameHistory, [
+          for (final assignment in roster)
+            PlayerGameHistoryCompanion.insert(
+              matchId: matchId,
+              playerSessionId: assignment.playerSessionId,
+              team: assignment.team,
+            ),
+        ]);
+      });
+      await (_db.update(assignments)
+            ..where((row) => row.matchId.equals(matchId)))
+          .write(const MatchPlayersCompanion(isLocked: Value(false)));
+      // Preserve attendance changes recorded while the match was in progress.
+      await (_db.update(members)..where(
+            (row) => inMatch & row.status.equalsValue(AttendanceStatus.playing),
+          ))
+          .write(
+            PlayerSessionsCompanion(
+              status: const Value(AttendanceStatus.waiting),
+              waitingSince: Value(end),
+            ),
+          );
+    },
+    eventMatchId: matchId,
+  );
+
   SimpleSelectStatement<$SessionsTable, Session> _session(String id) =>
       _db.select(_db.sessions)
         ..where((row) => row.id.equals(id) & row.deletedAt.isNull());
@@ -426,8 +521,9 @@ class SessionRepository {
     String sessionId,
     SessionCommandKind kind,
     DateTime now,
-    Future<void> Function() action,
-  ) => _db.transaction(() async {
+    Future<void> Function() action, {
+    String? eventMatchId,
+  }) => _db.transaction(() async {
     if (!await claimCommand(_db, cmdId)) return;
 
     if (kind != SessionCommandKind.createSession) {
@@ -456,6 +552,7 @@ class SessionRepository {
             sessionId: sessionId,
             kind: kind,
             occurredAt: now.millisecondsSinceEpoch,
+            matchId: Value.absentIfNull(eventMatchId),
           ),
         );
   });
