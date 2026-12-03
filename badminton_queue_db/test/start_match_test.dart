@@ -225,6 +225,20 @@ void main() {
       },
     );
 
+    test('allows zero played time when paused from the start', () async {
+      await start('first');
+      await db
+          .update(db.matches)
+          .write(MatchesCompanion(pausedAt: Value(now.millisecondsSinceEpoch)));
+
+      await complete();
+
+      final match = await db.select(db.matches).getSingle();
+      expect(match.playedDurationMs, 0);
+      expect(match.pausedTotalMs, end.difference(now).inMilliseconds);
+      expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+    });
+
     test('rejects invalid state, timing and assignments atomically', () async {
       Future<void> rejects(
         Future<void> Function() command,
