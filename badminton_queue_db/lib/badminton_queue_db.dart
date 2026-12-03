@@ -185,6 +185,7 @@ class MatchPlayers extends Table {
 }
 
 @DriftDatabase(
+  include: {'src/match_assignment_guards.drift'},
   tables: [
     Players,
     PlayerProfileCommands,
@@ -201,7 +202,7 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -234,6 +235,30 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.createTable(matchPlayers);
         await migrator.createIndex(oneInProgressMatchPerCourt);
         await migrator.createIndex(oneLockedAssignmentPerPlayerSession);
+      }
+      if (from == 5) {
+        // A v5 review build could store cross-session assignments. Preserve
+        // the file and fail the upgrade if their ownership cannot be inferred.
+        final invalidAssignment = await customSelect('''
+          SELECT 1 FROM match_players AS a
+          JOIN matches AS m ON m.id = a.match_id
+          JOIN player_sessions AS p ON p.id = a.player_session_id
+          WHERE m.session_id <> p.session_id
+          LIMIT 1
+        ''').getSingleOrNull();
+        if (invalidAssignment != null) {
+          throw StateError(
+            'Cannot upgrade a database with cross-session match assignments',
+          );
+        }
+      }
+      if (from < 6) {
+        await migrator.createTrigger(matchPlayersSameSessionInsert);
+        await migrator.createTrigger(matchPlayersSameSessionUpdate);
+        await migrator.createTrigger(matchesSameSessionInsert);
+        await migrator.createTrigger(matchesSameSessionUpdate);
+        await migrator.createTrigger(playerSessionsSameSessionInsert);
+        await migrator.createTrigger(playerSessionsSameSessionUpdate);
       }
     }),
     beforeOpen: (_) async {

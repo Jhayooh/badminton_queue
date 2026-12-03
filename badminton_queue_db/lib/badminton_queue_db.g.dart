@@ -3,650 +3,6 @@
 part of 'badminton_queue_db.dart';
 
 // ignore_for_file: type=lint
-class $PlayersTable extends Players with TableInfo<$PlayersTable, Player> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $PlayersTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<String> id = GeneratedColumn<String>(
-    'id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _nameMeta = const VerificationMeta('name');
-  @override
-  late final GeneratedColumn<String> name = GeneratedColumn<String>(
-    'name',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _avatarPathMeta = const VerificationMeta(
-    'avatarPath',
-  );
-  @override
-  late final GeneratedColumn<String> avatarPath = GeneratedColumn<String>(
-    'avatar_path',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _skillLevelMeta = const VerificationMeta(
-    'skillLevel',
-  );
-  @override
-  late final GeneratedColumn<int> skillLevel = GeneratedColumn<int>(
-    'skill_level',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [id, name, avatarPath, skillLevel];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'players';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<Player> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    } else if (isInserting) {
-      context.missing(_idMeta);
-    }
-    if (data.containsKey('name')) {
-      context.handle(
-        _nameMeta,
-        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_nameMeta);
-    }
-    if (data.containsKey('avatar_path')) {
-      context.handle(
-        _avatarPathMeta,
-        avatarPath.isAcceptableOrUnknown(data['avatar_path']!, _avatarPathMeta),
-      );
-    }
-    if (data.containsKey('skill_level')) {
-      context.handle(
-        _skillLevelMeta,
-        skillLevel.isAcceptableOrUnknown(data['skill_level']!, _skillLevelMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_skillLevelMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  Player map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Player(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}id'],
-      )!,
-      name: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}name'],
-      )!,
-      avatarPath: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}avatar_path'],
-      ),
-      skillLevel: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}skill_level'],
-      )!,
-    );
-  }
-
-  @override
-  $PlayersTable createAlias(String alias) {
-    return $PlayersTable(attachedDatabase, alias);
-  }
-}
-
-class Player extends DataClass implements Insertable<Player> {
-  final String id;
-  final String name;
-  final String? avatarPath;
-  final int skillLevel;
-  const Player({
-    required this.id,
-    required this.name,
-    this.avatarPath,
-    required this.skillLevel,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['name'] = Variable<String>(name);
-    if (!nullToAbsent || avatarPath != null) {
-      map['avatar_path'] = Variable<String>(avatarPath);
-    }
-    map['skill_level'] = Variable<int>(skillLevel);
-    return map;
-  }
-
-  PlayersCompanion toCompanion(bool nullToAbsent) {
-    return PlayersCompanion(
-      id: Value(id),
-      name: Value(name),
-      avatarPath: avatarPath == null && nullToAbsent
-          ? const Value.absent()
-          : Value(avatarPath),
-      skillLevel: Value(skillLevel),
-    );
-  }
-
-  factory Player.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Player(
-      id: serializer.fromJson<String>(json['id']),
-      name: serializer.fromJson<String>(json['name']),
-      avatarPath: serializer.fromJson<String?>(json['avatarPath']),
-      skillLevel: serializer.fromJson<int>(json['skillLevel']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'name': serializer.toJson<String>(name),
-      'avatarPath': serializer.toJson<String?>(avatarPath),
-      'skillLevel': serializer.toJson<int>(skillLevel),
-    };
-  }
-
-  Player copyWith({
-    String? id,
-    String? name,
-    Value<String?> avatarPath = const Value.absent(),
-    int? skillLevel,
-  }) => Player(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    avatarPath: avatarPath.present ? avatarPath.value : this.avatarPath,
-    skillLevel: skillLevel ?? this.skillLevel,
-  );
-  Player copyWithCompanion(PlayersCompanion data) {
-    return Player(
-      id: data.id.present ? data.id.value : this.id,
-      name: data.name.present ? data.name.value : this.name,
-      avatarPath: data.avatarPath.present
-          ? data.avatarPath.value
-          : this.avatarPath,
-      skillLevel: data.skillLevel.present
-          ? data.skillLevel.value
-          : this.skillLevel,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('Player(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('avatarPath: $avatarPath, ')
-          ..write('skillLevel: $skillLevel')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(id, name, avatarPath, skillLevel);
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is Player &&
-          other.id == this.id &&
-          other.name == this.name &&
-          other.avatarPath == this.avatarPath &&
-          other.skillLevel == this.skillLevel);
-}
-
-class PlayersCompanion extends UpdateCompanion<Player> {
-  final Value<String> id;
-  final Value<String> name;
-  final Value<String?> avatarPath;
-  final Value<int> skillLevel;
-  final Value<int> rowid;
-  const PlayersCompanion({
-    this.id = const Value.absent(),
-    this.name = const Value.absent(),
-    this.avatarPath = const Value.absent(),
-    this.skillLevel = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  PlayersCompanion.insert({
-    required String id,
-    required String name,
-    this.avatarPath = const Value.absent(),
-    required int skillLevel,
-    this.rowid = const Value.absent(),
-  }) : id = Value(id),
-       name = Value(name),
-       skillLevel = Value(skillLevel);
-  static Insertable<Player> custom({
-    Expression<String>? id,
-    Expression<String>? name,
-    Expression<String>? avatarPath,
-    Expression<int>? skillLevel,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (name != null) 'name': name,
-      if (avatarPath != null) 'avatar_path': avatarPath,
-      if (skillLevel != null) 'skill_level': skillLevel,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  PlayersCompanion copyWith({
-    Value<String>? id,
-    Value<String>? name,
-    Value<String?>? avatarPath,
-    Value<int>? skillLevel,
-    Value<int>? rowid,
-  }) {
-    return PlayersCompanion(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      avatarPath: avatarPath ?? this.avatarPath,
-      skillLevel: skillLevel ?? this.skillLevel,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
-    }
-    if (name.present) {
-      map['name'] = Variable<String>(name.value);
-    }
-    if (avatarPath.present) {
-      map['avatar_path'] = Variable<String>(avatarPath.value);
-    }
-    if (skillLevel.present) {
-      map['skill_level'] = Variable<int>(skillLevel.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('PlayersCompanion(')
-          ..write('id: $id, ')
-          ..write('name: $name, ')
-          ..write('avatarPath: $avatarPath, ')
-          ..write('skillLevel: $skillLevel, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $PlayerProfileCommandsTable extends PlayerProfileCommands
-    with TableInfo<$PlayerProfileCommandsTable, AppliedPlayerProfileCommand> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $PlayerProfileCommandsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
-  @override
-  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
-    'cmd_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [cmdId];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'player_profile_commands';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<AppliedPlayerProfileCommand> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('cmd_id')) {
-      context.handle(
-        _cmdIdMeta,
-        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_cmdIdMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {cmdId};
-  @override
-  AppliedPlayerProfileCommand map(
-    Map<String, dynamic> data, {
-    String? tablePrefix,
-  }) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return AppliedPlayerProfileCommand(
-      cmdId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}cmd_id'],
-      )!,
-    );
-  }
-
-  @override
-  $PlayerProfileCommandsTable createAlias(String alias) {
-    return $PlayerProfileCommandsTable(attachedDatabase, alias);
-  }
-}
-
-class AppliedPlayerProfileCommand extends DataClass
-    implements Insertable<AppliedPlayerProfileCommand> {
-  final String cmdId;
-  const AppliedPlayerProfileCommand({required this.cmdId});
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['cmd_id'] = Variable<String>(cmdId);
-    return map;
-  }
-
-  PlayerProfileCommandsCompanion toCompanion(bool nullToAbsent) {
-    return PlayerProfileCommandsCompanion(cmdId: Value(cmdId));
-  }
-
-  factory AppliedPlayerProfileCommand.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return AppliedPlayerProfileCommand(
-      cmdId: serializer.fromJson<String>(json['cmdId']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
-  }
-
-  AppliedPlayerProfileCommand copyWith({String? cmdId}) =>
-      AppliedPlayerProfileCommand(cmdId: cmdId ?? this.cmdId);
-  AppliedPlayerProfileCommand copyWithCompanion(
-    PlayerProfileCommandsCompanion data,
-  ) {
-    return AppliedPlayerProfileCommand(
-      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AppliedPlayerProfileCommand(')
-          ..write('cmdId: $cmdId')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => cmdId.hashCode;
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is AppliedPlayerProfileCommand && other.cmdId == this.cmdId);
-}
-
-class PlayerProfileCommandsCompanion
-    extends UpdateCompanion<AppliedPlayerProfileCommand> {
-  final Value<String> cmdId;
-  final Value<int> rowid;
-  const PlayerProfileCommandsCompanion({
-    this.cmdId = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  PlayerProfileCommandsCompanion.insert({
-    required String cmdId,
-    this.rowid = const Value.absent(),
-  }) : cmdId = Value(cmdId);
-  static Insertable<AppliedPlayerProfileCommand> custom({
-    Expression<String>? cmdId,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (cmdId != null) 'cmd_id': cmdId,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  PlayerProfileCommandsCompanion copyWith({
-    Value<String>? cmdId,
-    Value<int>? rowid,
-  }) {
-    return PlayerProfileCommandsCompanion(
-      cmdId: cmdId ?? this.cmdId,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (cmdId.present) {
-      map['cmd_id'] = Variable<String>(cmdId.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('PlayerProfileCommandsCompanion(')
-          ..write('cmdId: $cmdId, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $AppliedCommandsTable extends AppliedCommands
-    with TableInfo<$AppliedCommandsTable, AppliedCommand> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $AppliedCommandsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
-  @override
-  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
-    'cmd_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [cmdId];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'applied_commands';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<AppliedCommand> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('cmd_id')) {
-      context.handle(
-        _cmdIdMeta,
-        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_cmdIdMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {cmdId};
-  @override
-  AppliedCommand map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return AppliedCommand(
-      cmdId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}cmd_id'],
-      )!,
-    );
-  }
-
-  @override
-  $AppliedCommandsTable createAlias(String alias) {
-    return $AppliedCommandsTable(attachedDatabase, alias);
-  }
-}
-
-class AppliedCommand extends DataClass implements Insertable<AppliedCommand> {
-  final String cmdId;
-  const AppliedCommand({required this.cmdId});
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['cmd_id'] = Variable<String>(cmdId);
-    return map;
-  }
-
-  AppliedCommandsCompanion toCompanion(bool nullToAbsent) {
-    return AppliedCommandsCompanion(cmdId: Value(cmdId));
-  }
-
-  factory AppliedCommand.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return AppliedCommand(cmdId: serializer.fromJson<String>(json['cmdId']));
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
-  }
-
-  AppliedCommand copyWith({String? cmdId}) =>
-      AppliedCommand(cmdId: cmdId ?? this.cmdId);
-  AppliedCommand copyWithCompanion(AppliedCommandsCompanion data) {
-    return AppliedCommand(
-      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AppliedCommand(')
-          ..write('cmdId: $cmdId')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => cmdId.hashCode;
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is AppliedCommand && other.cmdId == this.cmdId);
-}
-
-class AppliedCommandsCompanion extends UpdateCompanion<AppliedCommand> {
-  final Value<String> cmdId;
-  final Value<int> rowid;
-  const AppliedCommandsCompanion({
-    this.cmdId = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  AppliedCommandsCompanion.insert({
-    required String cmdId,
-    this.rowid = const Value.absent(),
-  }) : cmdId = Value(cmdId);
-  static Insertable<AppliedCommand> custom({
-    Expression<String>? cmdId,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (cmdId != null) 'cmd_id': cmdId,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  AppliedCommandsCompanion copyWith({Value<String>? cmdId, Value<int>? rowid}) {
-    return AppliedCommandsCompanion(
-      cmdId: cmdId ?? this.cmdId,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (cmdId.present) {
-      map['cmd_id'] = Variable<String>(cmdId.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AppliedCommandsCompanion(')
-          ..write('cmdId: $cmdId, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
 class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1291,1047 +647,6 @@ class SessionsCompanion extends UpdateCompanion<Session> {
           ..write('defaultMatchDurationMinutes: $defaultMatchDurationMinutes, ')
           ..write('version: $version, ')
           ..write('deletedAt: $deletedAt, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $PlayerSessionsTable extends PlayerSessions
-    with TableInfo<$PlayerSessionsTable, PlayerSession> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $PlayerSessionsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<String> id = GeneratedColumn<String>(
-    'id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
-    'sessionId',
-  );
-  @override
-  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
-    'session_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES sessions (id)',
-    ),
-  );
-  static const VerificationMeta _playerIdMeta = const VerificationMeta(
-    'playerId',
-  );
-  @override
-  late final GeneratedColumn<String> playerId = GeneratedColumn<String>(
-    'player_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES players (id) ON DELETE RESTRICT',
-    ),
-  );
-  @override
-  late final GeneratedColumnWithTypeConverter<AttendanceStatus, String> status =
-      GeneratedColumn<String>(
-        'status',
-        aliasedName,
-        false,
-        type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      ).withConverter<AttendanceStatus>($PlayerSessionsTable.$converterstatus);
-  static const VerificationMeta _expectedArrivalAtMeta = const VerificationMeta(
-    'expectedArrivalAt',
-  );
-  @override
-  late final GeneratedColumn<int> expectedArrivalAt = GeneratedColumn<int>(
-    'expected_arrival_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _expectedDepartureAtMeta =
-      const VerificationMeta('expectedDepartureAt');
-  @override
-  late final GeneratedColumn<int> expectedDepartureAt = GeneratedColumn<int>(
-    'expected_departure_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _actualArrivalAtMeta = const VerificationMeta(
-    'actualArrivalAt',
-  );
-  @override
-  late final GeneratedColumn<int> actualArrivalAt = GeneratedColumn<int>(
-    'actual_arrival_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _actualDepartureAtMeta = const VerificationMeta(
-    'actualDepartureAt',
-  );
-  @override
-  late final GeneratedColumn<int> actualDepartureAt = GeneratedColumn<int>(
-    'actual_departure_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _waitingSinceMeta = const VerificationMeta(
-    'waitingSince',
-  );
-  @override
-  late final GeneratedColumn<int> waitingSince = GeneratedColumn<int>(
-    'waiting_since',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _everPresentMeta = const VerificationMeta(
-    'everPresent',
-  );
-  @override
-  late final GeneratedColumn<bool> everPresent = GeneratedColumn<bool>(
-    'ever_present',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("ever_present" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
-  static const VerificationMeta _removedAtMeta = const VerificationMeta(
-    'removedAt',
-  );
-  @override
-  late final GeneratedColumn<int> removedAt = GeneratedColumn<int>(
-    'removed_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    id,
-    sessionId,
-    playerId,
-    status,
-    expectedArrivalAt,
-    expectedDepartureAt,
-    actualArrivalAt,
-    actualDepartureAt,
-    waitingSince,
-    everPresent,
-    removedAt,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'player_sessions';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<PlayerSession> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    } else if (isInserting) {
-      context.missing(_idMeta);
-    }
-    if (data.containsKey('session_id')) {
-      context.handle(
-        _sessionIdMeta,
-        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_sessionIdMeta);
-    }
-    if (data.containsKey('player_id')) {
-      context.handle(
-        _playerIdMeta,
-        playerId.isAcceptableOrUnknown(data['player_id']!, _playerIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_playerIdMeta);
-    }
-    if (data.containsKey('expected_arrival_at')) {
-      context.handle(
-        _expectedArrivalAtMeta,
-        expectedArrivalAt.isAcceptableOrUnknown(
-          data['expected_arrival_at']!,
-          _expectedArrivalAtMeta,
-        ),
-      );
-    }
-    if (data.containsKey('expected_departure_at')) {
-      context.handle(
-        _expectedDepartureAtMeta,
-        expectedDepartureAt.isAcceptableOrUnknown(
-          data['expected_departure_at']!,
-          _expectedDepartureAtMeta,
-        ),
-      );
-    }
-    if (data.containsKey('actual_arrival_at')) {
-      context.handle(
-        _actualArrivalAtMeta,
-        actualArrivalAt.isAcceptableOrUnknown(
-          data['actual_arrival_at']!,
-          _actualArrivalAtMeta,
-        ),
-      );
-    }
-    if (data.containsKey('actual_departure_at')) {
-      context.handle(
-        _actualDepartureAtMeta,
-        actualDepartureAt.isAcceptableOrUnknown(
-          data['actual_departure_at']!,
-          _actualDepartureAtMeta,
-        ),
-      );
-    }
-    if (data.containsKey('waiting_since')) {
-      context.handle(
-        _waitingSinceMeta,
-        waitingSince.isAcceptableOrUnknown(
-          data['waiting_since']!,
-          _waitingSinceMeta,
-        ),
-      );
-    }
-    if (data.containsKey('ever_present')) {
-      context.handle(
-        _everPresentMeta,
-        everPresent.isAcceptableOrUnknown(
-          data['ever_present']!,
-          _everPresentMeta,
-        ),
-      );
-    }
-    if (data.containsKey('removed_at')) {
-      context.handle(
-        _removedAtMeta,
-        removedAt.isAcceptableOrUnknown(data['removed_at']!, _removedAtMeta),
-      );
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  List<Set<GeneratedColumn>> get uniqueKeys => [
-    {sessionId, playerId},
-  ];
-  @override
-  PlayerSession map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return PlayerSession(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}id'],
-      )!,
-      sessionId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}session_id'],
-      )!,
-      playerId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}player_id'],
-      )!,
-      status: $PlayerSessionsTable.$converterstatus.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.string,
-          data['${effectivePrefix}status'],
-        )!,
-      ),
-      expectedArrivalAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}expected_arrival_at'],
-      ),
-      expectedDepartureAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}expected_departure_at'],
-      ),
-      actualArrivalAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}actual_arrival_at'],
-      ),
-      actualDepartureAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}actual_departure_at'],
-      ),
-      waitingSince: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}waiting_since'],
-      ),
-      everPresent: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}ever_present'],
-      )!,
-      removedAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}removed_at'],
-      ),
-    );
-  }
-
-  @override
-  $PlayerSessionsTable createAlias(String alias) {
-    return $PlayerSessionsTable(attachedDatabase, alias);
-  }
-
-  static JsonTypeConverter2<AttendanceStatus, String, String> $converterstatus =
-      const EnumNameConverter<AttendanceStatus>(AttendanceStatus.values);
-}
-
-class PlayerSession extends DataClass implements Insertable<PlayerSession> {
-  final String id;
-  final String sessionId;
-  final String playerId;
-  final AttendanceStatus status;
-  final int? expectedArrivalAt;
-  final int? expectedDepartureAt;
-  final int? actualArrivalAt;
-  final int? actualDepartureAt;
-  final int? waitingSince;
-  final bool everPresent;
-  final int? removedAt;
-  const PlayerSession({
-    required this.id,
-    required this.sessionId,
-    required this.playerId,
-    required this.status,
-    this.expectedArrivalAt,
-    this.expectedDepartureAt,
-    this.actualArrivalAt,
-    this.actualDepartureAt,
-    this.waitingSince,
-    required this.everPresent,
-    this.removedAt,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['session_id'] = Variable<String>(sessionId);
-    map['player_id'] = Variable<String>(playerId);
-    {
-      map['status'] = Variable<String>(
-        $PlayerSessionsTable.$converterstatus.toSql(status),
-      );
-    }
-    if (!nullToAbsent || expectedArrivalAt != null) {
-      map['expected_arrival_at'] = Variable<int>(expectedArrivalAt);
-    }
-    if (!nullToAbsent || expectedDepartureAt != null) {
-      map['expected_departure_at'] = Variable<int>(expectedDepartureAt);
-    }
-    if (!nullToAbsent || actualArrivalAt != null) {
-      map['actual_arrival_at'] = Variable<int>(actualArrivalAt);
-    }
-    if (!nullToAbsent || actualDepartureAt != null) {
-      map['actual_departure_at'] = Variable<int>(actualDepartureAt);
-    }
-    if (!nullToAbsent || waitingSince != null) {
-      map['waiting_since'] = Variable<int>(waitingSince);
-    }
-    map['ever_present'] = Variable<bool>(everPresent);
-    if (!nullToAbsent || removedAt != null) {
-      map['removed_at'] = Variable<int>(removedAt);
-    }
-    return map;
-  }
-
-  PlayerSessionsCompanion toCompanion(bool nullToAbsent) {
-    return PlayerSessionsCompanion(
-      id: Value(id),
-      sessionId: Value(sessionId),
-      playerId: Value(playerId),
-      status: Value(status),
-      expectedArrivalAt: expectedArrivalAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(expectedArrivalAt),
-      expectedDepartureAt: expectedDepartureAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(expectedDepartureAt),
-      actualArrivalAt: actualArrivalAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(actualArrivalAt),
-      actualDepartureAt: actualDepartureAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(actualDepartureAt),
-      waitingSince: waitingSince == null && nullToAbsent
-          ? const Value.absent()
-          : Value(waitingSince),
-      everPresent: Value(everPresent),
-      removedAt: removedAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(removedAt),
-    );
-  }
-
-  factory PlayerSession.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return PlayerSession(
-      id: serializer.fromJson<String>(json['id']),
-      sessionId: serializer.fromJson<String>(json['sessionId']),
-      playerId: serializer.fromJson<String>(json['playerId']),
-      status: $PlayerSessionsTable.$converterstatus.fromJson(
-        serializer.fromJson<String>(json['status']),
-      ),
-      expectedArrivalAt: serializer.fromJson<int?>(json['expectedArrivalAt']),
-      expectedDepartureAt: serializer.fromJson<int?>(
-        json['expectedDepartureAt'],
-      ),
-      actualArrivalAt: serializer.fromJson<int?>(json['actualArrivalAt']),
-      actualDepartureAt: serializer.fromJson<int?>(json['actualDepartureAt']),
-      waitingSince: serializer.fromJson<int?>(json['waitingSince']),
-      everPresent: serializer.fromJson<bool>(json['everPresent']),
-      removedAt: serializer.fromJson<int?>(json['removedAt']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'sessionId': serializer.toJson<String>(sessionId),
-      'playerId': serializer.toJson<String>(playerId),
-      'status': serializer.toJson<String>(
-        $PlayerSessionsTable.$converterstatus.toJson(status),
-      ),
-      'expectedArrivalAt': serializer.toJson<int?>(expectedArrivalAt),
-      'expectedDepartureAt': serializer.toJson<int?>(expectedDepartureAt),
-      'actualArrivalAt': serializer.toJson<int?>(actualArrivalAt),
-      'actualDepartureAt': serializer.toJson<int?>(actualDepartureAt),
-      'waitingSince': serializer.toJson<int?>(waitingSince),
-      'everPresent': serializer.toJson<bool>(everPresent),
-      'removedAt': serializer.toJson<int?>(removedAt),
-    };
-  }
-
-  PlayerSession copyWith({
-    String? id,
-    String? sessionId,
-    String? playerId,
-    AttendanceStatus? status,
-    Value<int?> expectedArrivalAt = const Value.absent(),
-    Value<int?> expectedDepartureAt = const Value.absent(),
-    Value<int?> actualArrivalAt = const Value.absent(),
-    Value<int?> actualDepartureAt = const Value.absent(),
-    Value<int?> waitingSince = const Value.absent(),
-    bool? everPresent,
-    Value<int?> removedAt = const Value.absent(),
-  }) => PlayerSession(
-    id: id ?? this.id,
-    sessionId: sessionId ?? this.sessionId,
-    playerId: playerId ?? this.playerId,
-    status: status ?? this.status,
-    expectedArrivalAt: expectedArrivalAt.present
-        ? expectedArrivalAt.value
-        : this.expectedArrivalAt,
-    expectedDepartureAt: expectedDepartureAt.present
-        ? expectedDepartureAt.value
-        : this.expectedDepartureAt,
-    actualArrivalAt: actualArrivalAt.present
-        ? actualArrivalAt.value
-        : this.actualArrivalAt,
-    actualDepartureAt: actualDepartureAt.present
-        ? actualDepartureAt.value
-        : this.actualDepartureAt,
-    waitingSince: waitingSince.present ? waitingSince.value : this.waitingSince,
-    everPresent: everPresent ?? this.everPresent,
-    removedAt: removedAt.present ? removedAt.value : this.removedAt,
-  );
-  PlayerSession copyWithCompanion(PlayerSessionsCompanion data) {
-    return PlayerSession(
-      id: data.id.present ? data.id.value : this.id,
-      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
-      playerId: data.playerId.present ? data.playerId.value : this.playerId,
-      status: data.status.present ? data.status.value : this.status,
-      expectedArrivalAt: data.expectedArrivalAt.present
-          ? data.expectedArrivalAt.value
-          : this.expectedArrivalAt,
-      expectedDepartureAt: data.expectedDepartureAt.present
-          ? data.expectedDepartureAt.value
-          : this.expectedDepartureAt,
-      actualArrivalAt: data.actualArrivalAt.present
-          ? data.actualArrivalAt.value
-          : this.actualArrivalAt,
-      actualDepartureAt: data.actualDepartureAt.present
-          ? data.actualDepartureAt.value
-          : this.actualDepartureAt,
-      waitingSince: data.waitingSince.present
-          ? data.waitingSince.value
-          : this.waitingSince,
-      everPresent: data.everPresent.present
-          ? data.everPresent.value
-          : this.everPresent,
-      removedAt: data.removedAt.present ? data.removedAt.value : this.removedAt,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('PlayerSession(')
-          ..write('id: $id, ')
-          ..write('sessionId: $sessionId, ')
-          ..write('playerId: $playerId, ')
-          ..write('status: $status, ')
-          ..write('expectedArrivalAt: $expectedArrivalAt, ')
-          ..write('expectedDepartureAt: $expectedDepartureAt, ')
-          ..write('actualArrivalAt: $actualArrivalAt, ')
-          ..write('actualDepartureAt: $actualDepartureAt, ')
-          ..write('waitingSince: $waitingSince, ')
-          ..write('everPresent: $everPresent, ')
-          ..write('removedAt: $removedAt')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    id,
-    sessionId,
-    playerId,
-    status,
-    expectedArrivalAt,
-    expectedDepartureAt,
-    actualArrivalAt,
-    actualDepartureAt,
-    waitingSince,
-    everPresent,
-    removedAt,
-  );
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is PlayerSession &&
-          other.id == this.id &&
-          other.sessionId == this.sessionId &&
-          other.playerId == this.playerId &&
-          other.status == this.status &&
-          other.expectedArrivalAt == this.expectedArrivalAt &&
-          other.expectedDepartureAt == this.expectedDepartureAt &&
-          other.actualArrivalAt == this.actualArrivalAt &&
-          other.actualDepartureAt == this.actualDepartureAt &&
-          other.waitingSince == this.waitingSince &&
-          other.everPresent == this.everPresent &&
-          other.removedAt == this.removedAt);
-}
-
-class PlayerSessionsCompanion extends UpdateCompanion<PlayerSession> {
-  final Value<String> id;
-  final Value<String> sessionId;
-  final Value<String> playerId;
-  final Value<AttendanceStatus> status;
-  final Value<int?> expectedArrivalAt;
-  final Value<int?> expectedDepartureAt;
-  final Value<int?> actualArrivalAt;
-  final Value<int?> actualDepartureAt;
-  final Value<int?> waitingSince;
-  final Value<bool> everPresent;
-  final Value<int?> removedAt;
-  final Value<int> rowid;
-  const PlayerSessionsCompanion({
-    this.id = const Value.absent(),
-    this.sessionId = const Value.absent(),
-    this.playerId = const Value.absent(),
-    this.status = const Value.absent(),
-    this.expectedArrivalAt = const Value.absent(),
-    this.expectedDepartureAt = const Value.absent(),
-    this.actualArrivalAt = const Value.absent(),
-    this.actualDepartureAt = const Value.absent(),
-    this.waitingSince = const Value.absent(),
-    this.everPresent = const Value.absent(),
-    this.removedAt = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  PlayerSessionsCompanion.insert({
-    required String id,
-    required String sessionId,
-    required String playerId,
-    required AttendanceStatus status,
-    this.expectedArrivalAt = const Value.absent(),
-    this.expectedDepartureAt = const Value.absent(),
-    this.actualArrivalAt = const Value.absent(),
-    this.actualDepartureAt = const Value.absent(),
-    this.waitingSince = const Value.absent(),
-    this.everPresent = const Value.absent(),
-    this.removedAt = const Value.absent(),
-    this.rowid = const Value.absent(),
-  }) : id = Value(id),
-       sessionId = Value(sessionId),
-       playerId = Value(playerId),
-       status = Value(status);
-  static Insertable<PlayerSession> custom({
-    Expression<String>? id,
-    Expression<String>? sessionId,
-    Expression<String>? playerId,
-    Expression<String>? status,
-    Expression<int>? expectedArrivalAt,
-    Expression<int>? expectedDepartureAt,
-    Expression<int>? actualArrivalAt,
-    Expression<int>? actualDepartureAt,
-    Expression<int>? waitingSince,
-    Expression<bool>? everPresent,
-    Expression<int>? removedAt,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (sessionId != null) 'session_id': sessionId,
-      if (playerId != null) 'player_id': playerId,
-      if (status != null) 'status': status,
-      if (expectedArrivalAt != null) 'expected_arrival_at': expectedArrivalAt,
-      if (expectedDepartureAt != null)
-        'expected_departure_at': expectedDepartureAt,
-      if (actualArrivalAt != null) 'actual_arrival_at': actualArrivalAt,
-      if (actualDepartureAt != null) 'actual_departure_at': actualDepartureAt,
-      if (waitingSince != null) 'waiting_since': waitingSince,
-      if (everPresent != null) 'ever_present': everPresent,
-      if (removedAt != null) 'removed_at': removedAt,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  PlayerSessionsCompanion copyWith({
-    Value<String>? id,
-    Value<String>? sessionId,
-    Value<String>? playerId,
-    Value<AttendanceStatus>? status,
-    Value<int?>? expectedArrivalAt,
-    Value<int?>? expectedDepartureAt,
-    Value<int?>? actualArrivalAt,
-    Value<int?>? actualDepartureAt,
-    Value<int?>? waitingSince,
-    Value<bool>? everPresent,
-    Value<int?>? removedAt,
-    Value<int>? rowid,
-  }) {
-    return PlayerSessionsCompanion(
-      id: id ?? this.id,
-      sessionId: sessionId ?? this.sessionId,
-      playerId: playerId ?? this.playerId,
-      status: status ?? this.status,
-      expectedArrivalAt: expectedArrivalAt ?? this.expectedArrivalAt,
-      expectedDepartureAt: expectedDepartureAt ?? this.expectedDepartureAt,
-      actualArrivalAt: actualArrivalAt ?? this.actualArrivalAt,
-      actualDepartureAt: actualDepartureAt ?? this.actualDepartureAt,
-      waitingSince: waitingSince ?? this.waitingSince,
-      everPresent: everPresent ?? this.everPresent,
-      removedAt: removedAt ?? this.removedAt,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
-    }
-    if (sessionId.present) {
-      map['session_id'] = Variable<String>(sessionId.value);
-    }
-    if (playerId.present) {
-      map['player_id'] = Variable<String>(playerId.value);
-    }
-    if (status.present) {
-      map['status'] = Variable<String>(
-        $PlayerSessionsTable.$converterstatus.toSql(status.value),
-      );
-    }
-    if (expectedArrivalAt.present) {
-      map['expected_arrival_at'] = Variable<int>(expectedArrivalAt.value);
-    }
-    if (expectedDepartureAt.present) {
-      map['expected_departure_at'] = Variable<int>(expectedDepartureAt.value);
-    }
-    if (actualArrivalAt.present) {
-      map['actual_arrival_at'] = Variable<int>(actualArrivalAt.value);
-    }
-    if (actualDepartureAt.present) {
-      map['actual_departure_at'] = Variable<int>(actualDepartureAt.value);
-    }
-    if (waitingSince.present) {
-      map['waiting_since'] = Variable<int>(waitingSince.value);
-    }
-    if (everPresent.present) {
-      map['ever_present'] = Variable<bool>(everPresent.value);
-    }
-    if (removedAt.present) {
-      map['removed_at'] = Variable<int>(removedAt.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('PlayerSessionsCompanion(')
-          ..write('id: $id, ')
-          ..write('sessionId: $sessionId, ')
-          ..write('playerId: $playerId, ')
-          ..write('status: $status, ')
-          ..write('expectedArrivalAt: $expectedArrivalAt, ')
-          ..write('expectedDepartureAt: $expectedDepartureAt, ')
-          ..write('actualArrivalAt: $actualArrivalAt, ')
-          ..write('actualDepartureAt: $actualDepartureAt, ')
-          ..write('waitingSince: $waitingSince, ')
-          ..write('everPresent: $everPresent, ')
-          ..write('removedAt: $removedAt, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $SessionEventsTable extends SessionEvents
-    with TableInfo<$SessionEventsTable, SessionEvent> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $SessionEventsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
-  @override
-  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
-    'cmd_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
-    'sessionId',
-  );
-  @override
-  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
-    'session_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES sessions (id)',
-    ),
-  );
-  @override
-  late final GeneratedColumnWithTypeConverter<SessionCommandKind, String> kind =
-      GeneratedColumn<String>(
-        'kind',
-        aliasedName,
-        false,
-        type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      ).withConverter<SessionCommandKind>($SessionEventsTable.$converterkind);
-  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
-    'occurredAt',
-  );
-  @override
-  late final GeneratedColumn<int> occurredAt = GeneratedColumn<int>(
-    'occurred_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [cmdId, sessionId, kind, occurredAt];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'session_events';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<SessionEvent> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('cmd_id')) {
-      context.handle(
-        _cmdIdMeta,
-        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_cmdIdMeta);
-    }
-    if (data.containsKey('session_id')) {
-      context.handle(
-        _sessionIdMeta,
-        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_sessionIdMeta);
-    }
-    if (data.containsKey('occurred_at')) {
-      context.handle(
-        _occurredAtMeta,
-        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_occurredAtMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {cmdId};
-  @override
-  SessionEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return SessionEvent(
-      cmdId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}cmd_id'],
-      )!,
-      sessionId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}session_id'],
-      )!,
-      kind: $SessionEventsTable.$converterkind.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.string,
-          data['${effectivePrefix}kind'],
-        )!,
-      ),
-      occurredAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}occurred_at'],
-      )!,
-    );
-  }
-
-  @override
-  $SessionEventsTable createAlias(String alias) {
-    return $SessionEventsTable(attachedDatabase, alias);
-  }
-
-  static JsonTypeConverter2<SessionCommandKind, String, String> $converterkind =
-      const EnumNameConverter<SessionCommandKind>(SessionCommandKind.values);
-}
-
-class SessionEvent extends DataClass implements Insertable<SessionEvent> {
-  final String cmdId;
-  final String sessionId;
-  final SessionCommandKind kind;
-  final int occurredAt;
-  const SessionEvent({
-    required this.cmdId,
-    required this.sessionId,
-    required this.kind,
-    required this.occurredAt,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['cmd_id'] = Variable<String>(cmdId);
-    map['session_id'] = Variable<String>(sessionId);
-    {
-      map['kind'] = Variable<String>(
-        $SessionEventsTable.$converterkind.toSql(kind),
-      );
-    }
-    map['occurred_at'] = Variable<int>(occurredAt);
-    return map;
-  }
-
-  SessionEventsCompanion toCompanion(bool nullToAbsent) {
-    return SessionEventsCompanion(
-      cmdId: Value(cmdId),
-      sessionId: Value(sessionId),
-      kind: Value(kind),
-      occurredAt: Value(occurredAt),
-    );
-  }
-
-  factory SessionEvent.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return SessionEvent(
-      cmdId: serializer.fromJson<String>(json['cmdId']),
-      sessionId: serializer.fromJson<String>(json['sessionId']),
-      kind: $SessionEventsTable.$converterkind.fromJson(
-        serializer.fromJson<String>(json['kind']),
-      ),
-      occurredAt: serializer.fromJson<int>(json['occurredAt']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'cmdId': serializer.toJson<String>(cmdId),
-      'sessionId': serializer.toJson<String>(sessionId),
-      'kind': serializer.toJson<String>(
-        $SessionEventsTable.$converterkind.toJson(kind),
-      ),
-      'occurredAt': serializer.toJson<int>(occurredAt),
-    };
-  }
-
-  SessionEvent copyWith({
-    String? cmdId,
-    String? sessionId,
-    SessionCommandKind? kind,
-    int? occurredAt,
-  }) => SessionEvent(
-    cmdId: cmdId ?? this.cmdId,
-    sessionId: sessionId ?? this.sessionId,
-    kind: kind ?? this.kind,
-    occurredAt: occurredAt ?? this.occurredAt,
-  );
-  SessionEvent copyWithCompanion(SessionEventsCompanion data) {
-    return SessionEvent(
-      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
-      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
-      kind: data.kind.present ? data.kind.value : this.kind,
-      occurredAt: data.occurredAt.present
-          ? data.occurredAt.value
-          : this.occurredAt,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('SessionEvent(')
-          ..write('cmdId: $cmdId, ')
-          ..write('sessionId: $sessionId, ')
-          ..write('kind: $kind, ')
-          ..write('occurredAt: $occurredAt')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(cmdId, sessionId, kind, occurredAt);
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is SessionEvent &&
-          other.cmdId == this.cmdId &&
-          other.sessionId == this.sessionId &&
-          other.kind == this.kind &&
-          other.occurredAt == this.occurredAt);
-}
-
-class SessionEventsCompanion extends UpdateCompanion<SessionEvent> {
-  final Value<String> cmdId;
-  final Value<String> sessionId;
-  final Value<SessionCommandKind> kind;
-  final Value<int> occurredAt;
-  final Value<int> rowid;
-  const SessionEventsCompanion({
-    this.cmdId = const Value.absent(),
-    this.sessionId = const Value.absent(),
-    this.kind = const Value.absent(),
-    this.occurredAt = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  SessionEventsCompanion.insert({
-    required String cmdId,
-    required String sessionId,
-    required SessionCommandKind kind,
-    required int occurredAt,
-    this.rowid = const Value.absent(),
-  }) : cmdId = Value(cmdId),
-       sessionId = Value(sessionId),
-       kind = Value(kind),
-       occurredAt = Value(occurredAt);
-  static Insertable<SessionEvent> custom({
-    Expression<String>? cmdId,
-    Expression<String>? sessionId,
-    Expression<String>? kind,
-    Expression<int>? occurredAt,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (cmdId != null) 'cmd_id': cmdId,
-      if (sessionId != null) 'session_id': sessionId,
-      if (kind != null) 'kind': kind,
-      if (occurredAt != null) 'occurred_at': occurredAt,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  SessionEventsCompanion copyWith({
-    Value<String>? cmdId,
-    Value<String>? sessionId,
-    Value<SessionCommandKind>? kind,
-    Value<int>? occurredAt,
-    Value<int>? rowid,
-  }) {
-    return SessionEventsCompanion(
-      cmdId: cmdId ?? this.cmdId,
-      sessionId: sessionId ?? this.sessionId,
-      kind: kind ?? this.kind,
-      occurredAt: occurredAt ?? this.occurredAt,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (cmdId.present) {
-      map['cmd_id'] = Variable<String>(cmdId.value);
-    }
-    if (sessionId.present) {
-      map['session_id'] = Variable<String>(sessionId.value);
-    }
-    if (kind.present) {
-      map['kind'] = Variable<String>(
-        $SessionEventsTable.$converterkind.toSql(kind.value),
-      );
-    }
-    if (occurredAt.present) {
-      map['occurred_at'] = Variable<int>(occurredAt.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('SessionEventsCompanion(')
-          ..write('cmdId: $cmdId, ')
-          ..write('sessionId: $sessionId, ')
-          ..write('kind: $kind, ')
-          ..write('occurredAt: $occurredAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3350,6 +1665,1036 @@ class MatchesCompanion extends UpdateCompanion<MatchRow> {
   }
 }
 
+class $PlayersTable extends Players with TableInfo<$PlayersTable, Player> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlayersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _avatarPathMeta = const VerificationMeta(
+    'avatarPath',
+  );
+  @override
+  late final GeneratedColumn<String> avatarPath = GeneratedColumn<String>(
+    'avatar_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _skillLevelMeta = const VerificationMeta(
+    'skillLevel',
+  );
+  @override
+  late final GeneratedColumn<int> skillLevel = GeneratedColumn<int>(
+    'skill_level',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, avatarPath, skillLevel];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'players';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Player> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('avatar_path')) {
+      context.handle(
+        _avatarPathMeta,
+        avatarPath.isAcceptableOrUnknown(data['avatar_path']!, _avatarPathMeta),
+      );
+    }
+    if (data.containsKey('skill_level')) {
+      context.handle(
+        _skillLevelMeta,
+        skillLevel.isAcceptableOrUnknown(data['skill_level']!, _skillLevelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_skillLevelMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Player map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Player(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      avatarPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}avatar_path'],
+      ),
+      skillLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}skill_level'],
+      )!,
+    );
+  }
+
+  @override
+  $PlayersTable createAlias(String alias) {
+    return $PlayersTable(attachedDatabase, alias);
+  }
+}
+
+class Player extends DataClass implements Insertable<Player> {
+  final String id;
+  final String name;
+  final String? avatarPath;
+  final int skillLevel;
+  const Player({
+    required this.id,
+    required this.name,
+    this.avatarPath,
+    required this.skillLevel,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || avatarPath != null) {
+      map['avatar_path'] = Variable<String>(avatarPath);
+    }
+    map['skill_level'] = Variable<int>(skillLevel);
+    return map;
+  }
+
+  PlayersCompanion toCompanion(bool nullToAbsent) {
+    return PlayersCompanion(
+      id: Value(id),
+      name: Value(name),
+      avatarPath: avatarPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avatarPath),
+      skillLevel: Value(skillLevel),
+    );
+  }
+
+  factory Player.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Player(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      avatarPath: serializer.fromJson<String?>(json['avatarPath']),
+      skillLevel: serializer.fromJson<int>(json['skillLevel']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'avatarPath': serializer.toJson<String?>(avatarPath),
+      'skillLevel': serializer.toJson<int>(skillLevel),
+    };
+  }
+
+  Player copyWith({
+    String? id,
+    String? name,
+    Value<String?> avatarPath = const Value.absent(),
+    int? skillLevel,
+  }) => Player(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    avatarPath: avatarPath.present ? avatarPath.value : this.avatarPath,
+    skillLevel: skillLevel ?? this.skillLevel,
+  );
+  Player copyWithCompanion(PlayersCompanion data) {
+    return Player(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      avatarPath: data.avatarPath.present
+          ? data.avatarPath.value
+          : this.avatarPath,
+      skillLevel: data.skillLevel.present
+          ? data.skillLevel.value
+          : this.skillLevel,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Player(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('avatarPath: $avatarPath, ')
+          ..write('skillLevel: $skillLevel')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, avatarPath, skillLevel);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Player &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.avatarPath == this.avatarPath &&
+          other.skillLevel == this.skillLevel);
+}
+
+class PlayersCompanion extends UpdateCompanion<Player> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String?> avatarPath;
+  final Value<int> skillLevel;
+  final Value<int> rowid;
+  const PlayersCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.avatarPath = const Value.absent(),
+    this.skillLevel = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlayersCompanion.insert({
+    required String id,
+    required String name,
+    this.avatarPath = const Value.absent(),
+    required int skillLevel,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       skillLevel = Value(skillLevel);
+  static Insertable<Player> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? avatarPath,
+    Expression<int>? skillLevel,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (avatarPath != null) 'avatar_path': avatarPath,
+      if (skillLevel != null) 'skill_level': skillLevel,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlayersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String?>? avatarPath,
+    Value<int>? skillLevel,
+    Value<int>? rowid,
+  }) {
+    return PlayersCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      avatarPath: avatarPath ?? this.avatarPath,
+      skillLevel: skillLevel ?? this.skillLevel,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (avatarPath.present) {
+      map['avatar_path'] = Variable<String>(avatarPath.value);
+    }
+    if (skillLevel.present) {
+      map['skill_level'] = Variable<int>(skillLevel.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayersCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('avatarPath: $avatarPath, ')
+          ..write('skillLevel: $skillLevel, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PlayerSessionsTable extends PlayerSessions
+    with TableInfo<$PlayerSessionsTable, PlayerSession> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlayerSessionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sessions (id)',
+    ),
+  );
+  static const VerificationMeta _playerIdMeta = const VerificationMeta(
+    'playerId',
+  );
+  @override
+  late final GeneratedColumn<String> playerId = GeneratedColumn<String>(
+    'player_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES players (id) ON DELETE RESTRICT',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AttendanceStatus, String> status =
+      GeneratedColumn<String>(
+        'status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<AttendanceStatus>($PlayerSessionsTable.$converterstatus);
+  static const VerificationMeta _expectedArrivalAtMeta = const VerificationMeta(
+    'expectedArrivalAt',
+  );
+  @override
+  late final GeneratedColumn<int> expectedArrivalAt = GeneratedColumn<int>(
+    'expected_arrival_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expectedDepartureAtMeta =
+      const VerificationMeta('expectedDepartureAt');
+  @override
+  late final GeneratedColumn<int> expectedDepartureAt = GeneratedColumn<int>(
+    'expected_departure_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actualArrivalAtMeta = const VerificationMeta(
+    'actualArrivalAt',
+  );
+  @override
+  late final GeneratedColumn<int> actualArrivalAt = GeneratedColumn<int>(
+    'actual_arrival_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actualDepartureAtMeta = const VerificationMeta(
+    'actualDepartureAt',
+  );
+  @override
+  late final GeneratedColumn<int> actualDepartureAt = GeneratedColumn<int>(
+    'actual_departure_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _waitingSinceMeta = const VerificationMeta(
+    'waitingSince',
+  );
+  @override
+  late final GeneratedColumn<int> waitingSince = GeneratedColumn<int>(
+    'waiting_since',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _everPresentMeta = const VerificationMeta(
+    'everPresent',
+  );
+  @override
+  late final GeneratedColumn<bool> everPresent = GeneratedColumn<bool>(
+    'ever_present',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("ever_present" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _removedAtMeta = const VerificationMeta(
+    'removedAt',
+  );
+  @override
+  late final GeneratedColumn<int> removedAt = GeneratedColumn<int>(
+    'removed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sessionId,
+    playerId,
+    status,
+    expectedArrivalAt,
+    expectedDepartureAt,
+    actualArrivalAt,
+    actualDepartureAt,
+    waitingSince,
+    everPresent,
+    removedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'player_sessions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlayerSession> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('player_id')) {
+      context.handle(
+        _playerIdMeta,
+        playerId.isAcceptableOrUnknown(data['player_id']!, _playerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_playerIdMeta);
+    }
+    if (data.containsKey('expected_arrival_at')) {
+      context.handle(
+        _expectedArrivalAtMeta,
+        expectedArrivalAt.isAcceptableOrUnknown(
+          data['expected_arrival_at']!,
+          _expectedArrivalAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expected_departure_at')) {
+      context.handle(
+        _expectedDepartureAtMeta,
+        expectedDepartureAt.isAcceptableOrUnknown(
+          data['expected_departure_at']!,
+          _expectedDepartureAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('actual_arrival_at')) {
+      context.handle(
+        _actualArrivalAtMeta,
+        actualArrivalAt.isAcceptableOrUnknown(
+          data['actual_arrival_at']!,
+          _actualArrivalAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('actual_departure_at')) {
+      context.handle(
+        _actualDepartureAtMeta,
+        actualDepartureAt.isAcceptableOrUnknown(
+          data['actual_departure_at']!,
+          _actualDepartureAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('waiting_since')) {
+      context.handle(
+        _waitingSinceMeta,
+        waitingSince.isAcceptableOrUnknown(
+          data['waiting_since']!,
+          _waitingSinceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ever_present')) {
+      context.handle(
+        _everPresentMeta,
+        everPresent.isAcceptableOrUnknown(
+          data['ever_present']!,
+          _everPresentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('removed_at')) {
+      context.handle(
+        _removedAtMeta,
+        removedAt.isAcceptableOrUnknown(data['removed_at']!, _removedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {sessionId, playerId},
+  ];
+  @override
+  PlayerSession map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlayerSession(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      playerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}player_id'],
+      )!,
+      status: $PlayerSessionsTable.$converterstatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}status'],
+        )!,
+      ),
+      expectedArrivalAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expected_arrival_at'],
+      ),
+      expectedDepartureAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expected_departure_at'],
+      ),
+      actualArrivalAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actual_arrival_at'],
+      ),
+      actualDepartureAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actual_departure_at'],
+      ),
+      waitingSince: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}waiting_since'],
+      ),
+      everPresent: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}ever_present'],
+      )!,
+      removedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}removed_at'],
+      ),
+    );
+  }
+
+  @override
+  $PlayerSessionsTable createAlias(String alias) {
+    return $PlayerSessionsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AttendanceStatus, String, String> $converterstatus =
+      const EnumNameConverter<AttendanceStatus>(AttendanceStatus.values);
+}
+
+class PlayerSession extends DataClass implements Insertable<PlayerSession> {
+  final String id;
+  final String sessionId;
+  final String playerId;
+  final AttendanceStatus status;
+  final int? expectedArrivalAt;
+  final int? expectedDepartureAt;
+  final int? actualArrivalAt;
+  final int? actualDepartureAt;
+  final int? waitingSince;
+  final bool everPresent;
+  final int? removedAt;
+  const PlayerSession({
+    required this.id,
+    required this.sessionId,
+    required this.playerId,
+    required this.status,
+    this.expectedArrivalAt,
+    this.expectedDepartureAt,
+    this.actualArrivalAt,
+    this.actualDepartureAt,
+    this.waitingSince,
+    required this.everPresent,
+    this.removedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['session_id'] = Variable<String>(sessionId);
+    map['player_id'] = Variable<String>(playerId);
+    {
+      map['status'] = Variable<String>(
+        $PlayerSessionsTable.$converterstatus.toSql(status),
+      );
+    }
+    if (!nullToAbsent || expectedArrivalAt != null) {
+      map['expected_arrival_at'] = Variable<int>(expectedArrivalAt);
+    }
+    if (!nullToAbsent || expectedDepartureAt != null) {
+      map['expected_departure_at'] = Variable<int>(expectedDepartureAt);
+    }
+    if (!nullToAbsent || actualArrivalAt != null) {
+      map['actual_arrival_at'] = Variable<int>(actualArrivalAt);
+    }
+    if (!nullToAbsent || actualDepartureAt != null) {
+      map['actual_departure_at'] = Variable<int>(actualDepartureAt);
+    }
+    if (!nullToAbsent || waitingSince != null) {
+      map['waiting_since'] = Variable<int>(waitingSince);
+    }
+    map['ever_present'] = Variable<bool>(everPresent);
+    if (!nullToAbsent || removedAt != null) {
+      map['removed_at'] = Variable<int>(removedAt);
+    }
+    return map;
+  }
+
+  PlayerSessionsCompanion toCompanion(bool nullToAbsent) {
+    return PlayerSessionsCompanion(
+      id: Value(id),
+      sessionId: Value(sessionId),
+      playerId: Value(playerId),
+      status: Value(status),
+      expectedArrivalAt: expectedArrivalAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expectedArrivalAt),
+      expectedDepartureAt: expectedDepartureAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expectedDepartureAt),
+      actualArrivalAt: actualArrivalAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actualArrivalAt),
+      actualDepartureAt: actualDepartureAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actualDepartureAt),
+      waitingSince: waitingSince == null && nullToAbsent
+          ? const Value.absent()
+          : Value(waitingSince),
+      everPresent: Value(everPresent),
+      removedAt: removedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(removedAt),
+    );
+  }
+
+  factory PlayerSession.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlayerSession(
+      id: serializer.fromJson<String>(json['id']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      playerId: serializer.fromJson<String>(json['playerId']),
+      status: $PlayerSessionsTable.$converterstatus.fromJson(
+        serializer.fromJson<String>(json['status']),
+      ),
+      expectedArrivalAt: serializer.fromJson<int?>(json['expectedArrivalAt']),
+      expectedDepartureAt: serializer.fromJson<int?>(
+        json['expectedDepartureAt'],
+      ),
+      actualArrivalAt: serializer.fromJson<int?>(json['actualArrivalAt']),
+      actualDepartureAt: serializer.fromJson<int?>(json['actualDepartureAt']),
+      waitingSince: serializer.fromJson<int?>(json['waitingSince']),
+      everPresent: serializer.fromJson<bool>(json['everPresent']),
+      removedAt: serializer.fromJson<int?>(json['removedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'playerId': serializer.toJson<String>(playerId),
+      'status': serializer.toJson<String>(
+        $PlayerSessionsTable.$converterstatus.toJson(status),
+      ),
+      'expectedArrivalAt': serializer.toJson<int?>(expectedArrivalAt),
+      'expectedDepartureAt': serializer.toJson<int?>(expectedDepartureAt),
+      'actualArrivalAt': serializer.toJson<int?>(actualArrivalAt),
+      'actualDepartureAt': serializer.toJson<int?>(actualDepartureAt),
+      'waitingSince': serializer.toJson<int?>(waitingSince),
+      'everPresent': serializer.toJson<bool>(everPresent),
+      'removedAt': serializer.toJson<int?>(removedAt),
+    };
+  }
+
+  PlayerSession copyWith({
+    String? id,
+    String? sessionId,
+    String? playerId,
+    AttendanceStatus? status,
+    Value<int?> expectedArrivalAt = const Value.absent(),
+    Value<int?> expectedDepartureAt = const Value.absent(),
+    Value<int?> actualArrivalAt = const Value.absent(),
+    Value<int?> actualDepartureAt = const Value.absent(),
+    Value<int?> waitingSince = const Value.absent(),
+    bool? everPresent,
+    Value<int?> removedAt = const Value.absent(),
+  }) => PlayerSession(
+    id: id ?? this.id,
+    sessionId: sessionId ?? this.sessionId,
+    playerId: playerId ?? this.playerId,
+    status: status ?? this.status,
+    expectedArrivalAt: expectedArrivalAt.present
+        ? expectedArrivalAt.value
+        : this.expectedArrivalAt,
+    expectedDepartureAt: expectedDepartureAt.present
+        ? expectedDepartureAt.value
+        : this.expectedDepartureAt,
+    actualArrivalAt: actualArrivalAt.present
+        ? actualArrivalAt.value
+        : this.actualArrivalAt,
+    actualDepartureAt: actualDepartureAt.present
+        ? actualDepartureAt.value
+        : this.actualDepartureAt,
+    waitingSince: waitingSince.present ? waitingSince.value : this.waitingSince,
+    everPresent: everPresent ?? this.everPresent,
+    removedAt: removedAt.present ? removedAt.value : this.removedAt,
+  );
+  PlayerSession copyWithCompanion(PlayerSessionsCompanion data) {
+    return PlayerSession(
+      id: data.id.present ? data.id.value : this.id,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      playerId: data.playerId.present ? data.playerId.value : this.playerId,
+      status: data.status.present ? data.status.value : this.status,
+      expectedArrivalAt: data.expectedArrivalAt.present
+          ? data.expectedArrivalAt.value
+          : this.expectedArrivalAt,
+      expectedDepartureAt: data.expectedDepartureAt.present
+          ? data.expectedDepartureAt.value
+          : this.expectedDepartureAt,
+      actualArrivalAt: data.actualArrivalAt.present
+          ? data.actualArrivalAt.value
+          : this.actualArrivalAt,
+      actualDepartureAt: data.actualDepartureAt.present
+          ? data.actualDepartureAt.value
+          : this.actualDepartureAt,
+      waitingSince: data.waitingSince.present
+          ? data.waitingSince.value
+          : this.waitingSince,
+      everPresent: data.everPresent.present
+          ? data.everPresent.value
+          : this.everPresent,
+      removedAt: data.removedAt.present ? data.removedAt.value : this.removedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerSession(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('playerId: $playerId, ')
+          ..write('status: $status, ')
+          ..write('expectedArrivalAt: $expectedArrivalAt, ')
+          ..write('expectedDepartureAt: $expectedDepartureAt, ')
+          ..write('actualArrivalAt: $actualArrivalAt, ')
+          ..write('actualDepartureAt: $actualDepartureAt, ')
+          ..write('waitingSince: $waitingSince, ')
+          ..write('everPresent: $everPresent, ')
+          ..write('removedAt: $removedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    sessionId,
+    playerId,
+    status,
+    expectedArrivalAt,
+    expectedDepartureAt,
+    actualArrivalAt,
+    actualDepartureAt,
+    waitingSince,
+    everPresent,
+    removedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlayerSession &&
+          other.id == this.id &&
+          other.sessionId == this.sessionId &&
+          other.playerId == this.playerId &&
+          other.status == this.status &&
+          other.expectedArrivalAt == this.expectedArrivalAt &&
+          other.expectedDepartureAt == this.expectedDepartureAt &&
+          other.actualArrivalAt == this.actualArrivalAt &&
+          other.actualDepartureAt == this.actualDepartureAt &&
+          other.waitingSince == this.waitingSince &&
+          other.everPresent == this.everPresent &&
+          other.removedAt == this.removedAt);
+}
+
+class PlayerSessionsCompanion extends UpdateCompanion<PlayerSession> {
+  final Value<String> id;
+  final Value<String> sessionId;
+  final Value<String> playerId;
+  final Value<AttendanceStatus> status;
+  final Value<int?> expectedArrivalAt;
+  final Value<int?> expectedDepartureAt;
+  final Value<int?> actualArrivalAt;
+  final Value<int?> actualDepartureAt;
+  final Value<int?> waitingSince;
+  final Value<bool> everPresent;
+  final Value<int?> removedAt;
+  final Value<int> rowid;
+  const PlayerSessionsCompanion({
+    this.id = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.playerId = const Value.absent(),
+    this.status = const Value.absent(),
+    this.expectedArrivalAt = const Value.absent(),
+    this.expectedDepartureAt = const Value.absent(),
+    this.actualArrivalAt = const Value.absent(),
+    this.actualDepartureAt = const Value.absent(),
+    this.waitingSince = const Value.absent(),
+    this.everPresent = const Value.absent(),
+    this.removedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlayerSessionsCompanion.insert({
+    required String id,
+    required String sessionId,
+    required String playerId,
+    required AttendanceStatus status,
+    this.expectedArrivalAt = const Value.absent(),
+    this.expectedDepartureAt = const Value.absent(),
+    this.actualArrivalAt = const Value.absent(),
+    this.actualDepartureAt = const Value.absent(),
+    this.waitingSince = const Value.absent(),
+    this.everPresent = const Value.absent(),
+    this.removedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sessionId = Value(sessionId),
+       playerId = Value(playerId),
+       status = Value(status);
+  static Insertable<PlayerSession> custom({
+    Expression<String>? id,
+    Expression<String>? sessionId,
+    Expression<String>? playerId,
+    Expression<String>? status,
+    Expression<int>? expectedArrivalAt,
+    Expression<int>? expectedDepartureAt,
+    Expression<int>? actualArrivalAt,
+    Expression<int>? actualDepartureAt,
+    Expression<int>? waitingSince,
+    Expression<bool>? everPresent,
+    Expression<int>? removedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sessionId != null) 'session_id': sessionId,
+      if (playerId != null) 'player_id': playerId,
+      if (status != null) 'status': status,
+      if (expectedArrivalAt != null) 'expected_arrival_at': expectedArrivalAt,
+      if (expectedDepartureAt != null)
+        'expected_departure_at': expectedDepartureAt,
+      if (actualArrivalAt != null) 'actual_arrival_at': actualArrivalAt,
+      if (actualDepartureAt != null) 'actual_departure_at': actualDepartureAt,
+      if (waitingSince != null) 'waiting_since': waitingSince,
+      if (everPresent != null) 'ever_present': everPresent,
+      if (removedAt != null) 'removed_at': removedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlayerSessionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sessionId,
+    Value<String>? playerId,
+    Value<AttendanceStatus>? status,
+    Value<int?>? expectedArrivalAt,
+    Value<int?>? expectedDepartureAt,
+    Value<int?>? actualArrivalAt,
+    Value<int?>? actualDepartureAt,
+    Value<int?>? waitingSince,
+    Value<bool>? everPresent,
+    Value<int?>? removedAt,
+    Value<int>? rowid,
+  }) {
+    return PlayerSessionsCompanion(
+      id: id ?? this.id,
+      sessionId: sessionId ?? this.sessionId,
+      playerId: playerId ?? this.playerId,
+      status: status ?? this.status,
+      expectedArrivalAt: expectedArrivalAt ?? this.expectedArrivalAt,
+      expectedDepartureAt: expectedDepartureAt ?? this.expectedDepartureAt,
+      actualArrivalAt: actualArrivalAt ?? this.actualArrivalAt,
+      actualDepartureAt: actualDepartureAt ?? this.actualDepartureAt,
+      waitingSince: waitingSince ?? this.waitingSince,
+      everPresent: everPresent ?? this.everPresent,
+      removedAt: removedAt ?? this.removedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (playerId.present) {
+      map['player_id'] = Variable<String>(playerId.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(
+        $PlayerSessionsTable.$converterstatus.toSql(status.value),
+      );
+    }
+    if (expectedArrivalAt.present) {
+      map['expected_arrival_at'] = Variable<int>(expectedArrivalAt.value);
+    }
+    if (expectedDepartureAt.present) {
+      map['expected_departure_at'] = Variable<int>(expectedDepartureAt.value);
+    }
+    if (actualArrivalAt.present) {
+      map['actual_arrival_at'] = Variable<int>(actualArrivalAt.value);
+    }
+    if (actualDepartureAt.present) {
+      map['actual_departure_at'] = Variable<int>(actualDepartureAt.value);
+    }
+    if (waitingSince.present) {
+      map['waiting_since'] = Variable<int>(waitingSince.value);
+    }
+    if (everPresent.present) {
+      map['ever_present'] = Variable<bool>(everPresent.value);
+    }
+    if (removedAt.present) {
+      map['removed_at'] = Variable<int>(removedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerSessionsCompanion(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('playerId: $playerId, ')
+          ..write('status: $status, ')
+          ..write('expectedArrivalAt: $expectedArrivalAt, ')
+          ..write('expectedDepartureAt: $expectedDepartureAt, ')
+          ..write('actualArrivalAt: $actualArrivalAt, ')
+          ..write('actualDepartureAt: $actualDepartureAt, ')
+          ..write('waitingSince: $waitingSince, ')
+          ..write('everPresent: $everPresent, ')
+          ..write('removedAt: $removedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MatchPlayersTable extends MatchPlayers
     with TableInfo<$MatchPlayersTable, MatchPlayer> {
   @override
@@ -3687,21 +3032,700 @@ class MatchPlayersCompanion extends UpdateCompanion<MatchPlayer> {
   }
 }
 
+class $PlayerProfileCommandsTable extends PlayerProfileCommands
+    with TableInfo<$PlayerProfileCommandsTable, AppliedPlayerProfileCommand> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlayerProfileCommandsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'player_profile_commands';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppliedPlayerProfileCommand> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  AppliedPlayerProfileCommand map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppliedPlayerProfileCommand(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+    );
+  }
+
+  @override
+  $PlayerProfileCommandsTable createAlias(String alias) {
+    return $PlayerProfileCommandsTable(attachedDatabase, alias);
+  }
+}
+
+class AppliedPlayerProfileCommand extends DataClass
+    implements Insertable<AppliedPlayerProfileCommand> {
+  final String cmdId;
+  const AppliedPlayerProfileCommand({required this.cmdId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    return map;
+  }
+
+  PlayerProfileCommandsCompanion toCompanion(bool nullToAbsent) {
+    return PlayerProfileCommandsCompanion(cmdId: Value(cmdId));
+  }
+
+  factory AppliedPlayerProfileCommand.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppliedPlayerProfileCommand(
+      cmdId: serializer.fromJson<String>(json['cmdId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
+  }
+
+  AppliedPlayerProfileCommand copyWith({String? cmdId}) =>
+      AppliedPlayerProfileCommand(cmdId: cmdId ?? this.cmdId);
+  AppliedPlayerProfileCommand copyWithCompanion(
+    PlayerProfileCommandsCompanion data,
+  ) {
+    return AppliedPlayerProfileCommand(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedPlayerProfileCommand(')
+          ..write('cmdId: $cmdId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => cmdId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppliedPlayerProfileCommand && other.cmdId == this.cmdId);
+}
+
+class PlayerProfileCommandsCompanion
+    extends UpdateCompanion<AppliedPlayerProfileCommand> {
+  final Value<String> cmdId;
+  final Value<int> rowid;
+  const PlayerProfileCommandsCompanion({
+    this.cmdId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlayerProfileCommandsCompanion.insert({
+    required String cmdId,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId);
+  static Insertable<AppliedPlayerProfileCommand> custom({
+    Expression<String>? cmdId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlayerProfileCommandsCompanion copyWith({
+    Value<String>? cmdId,
+    Value<int>? rowid,
+  }) {
+    return PlayerProfileCommandsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerProfileCommandsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AppliedCommandsTable extends AppliedCommands
+    with TableInfo<$AppliedCommandsTable, AppliedCommand> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppliedCommandsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'applied_commands';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppliedCommand> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  AppliedCommand map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppliedCommand(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+    );
+  }
+
+  @override
+  $AppliedCommandsTable createAlias(String alias) {
+    return $AppliedCommandsTable(attachedDatabase, alias);
+  }
+}
+
+class AppliedCommand extends DataClass implements Insertable<AppliedCommand> {
+  final String cmdId;
+  const AppliedCommand({required this.cmdId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    return map;
+  }
+
+  AppliedCommandsCompanion toCompanion(bool nullToAbsent) {
+    return AppliedCommandsCompanion(cmdId: Value(cmdId));
+  }
+
+  factory AppliedCommand.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppliedCommand(cmdId: serializer.fromJson<String>(json['cmdId']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
+  }
+
+  AppliedCommand copyWith({String? cmdId}) =>
+      AppliedCommand(cmdId: cmdId ?? this.cmdId);
+  AppliedCommand copyWithCompanion(AppliedCommandsCompanion data) {
+    return AppliedCommand(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommand(')
+          ..write('cmdId: $cmdId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => cmdId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppliedCommand && other.cmdId == this.cmdId);
+}
+
+class AppliedCommandsCompanion extends UpdateCompanion<AppliedCommand> {
+  final Value<String> cmdId;
+  final Value<int> rowid;
+  const AppliedCommandsCompanion({
+    this.cmdId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppliedCommandsCompanion.insert({
+    required String cmdId,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId);
+  static Insertable<AppliedCommand> custom({
+    Expression<String>? cmdId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppliedCommandsCompanion copyWith({Value<String>? cmdId, Value<int>? rowid}) {
+    return AppliedCommandsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommandsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SessionEventsTable extends SessionEvents
+    with TableInfo<$SessionEventsTable, SessionEvent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SessionEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sessions (id)',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<SessionCommandKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<SessionCommandKind>($SessionEventsTable.$converterkind);
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<int> occurredAt = GeneratedColumn<int>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId, sessionId, kind, occurredAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'session_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SessionEvent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  SessionEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SessionEvent(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      kind: $SessionEventsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SessionEventsTable createAlias(String alias) {
+    return $SessionEventsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<SessionCommandKind, String, String> $converterkind =
+      const EnumNameConverter<SessionCommandKind>(SessionCommandKind.values);
+}
+
+class SessionEvent extends DataClass implements Insertable<SessionEvent> {
+  final String cmdId;
+  final String sessionId;
+  final SessionCommandKind kind;
+  final int occurredAt;
+  const SessionEvent({
+    required this.cmdId,
+    required this.sessionId,
+    required this.kind,
+    required this.occurredAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    map['session_id'] = Variable<String>(sessionId);
+    {
+      map['kind'] = Variable<String>(
+        $SessionEventsTable.$converterkind.toSql(kind),
+      );
+    }
+    map['occurred_at'] = Variable<int>(occurredAt);
+    return map;
+  }
+
+  SessionEventsCompanion toCompanion(bool nullToAbsent) {
+    return SessionEventsCompanion(
+      cmdId: Value(cmdId),
+      sessionId: Value(sessionId),
+      kind: Value(kind),
+      occurredAt: Value(occurredAt),
+    );
+  }
+
+  factory SessionEvent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SessionEvent(
+      cmdId: serializer.fromJson<String>(json['cmdId']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      kind: $SessionEventsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      occurredAt: serializer.fromJson<int>(json['occurredAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'cmdId': serializer.toJson<String>(cmdId),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'kind': serializer.toJson<String>(
+        $SessionEventsTable.$converterkind.toJson(kind),
+      ),
+      'occurredAt': serializer.toJson<int>(occurredAt),
+    };
+  }
+
+  SessionEvent copyWith({
+    String? cmdId,
+    String? sessionId,
+    SessionCommandKind? kind,
+    int? occurredAt,
+  }) => SessionEvent(
+    cmdId: cmdId ?? this.cmdId,
+    sessionId: sessionId ?? this.sessionId,
+    kind: kind ?? this.kind,
+    occurredAt: occurredAt ?? this.occurredAt,
+  );
+  SessionEvent copyWithCompanion(SessionEventsCompanion data) {
+    return SessionEvent(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionEvent(')
+          ..write('cmdId: $cmdId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('kind: $kind, ')
+          ..write('occurredAt: $occurredAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(cmdId, sessionId, kind, occurredAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SessionEvent &&
+          other.cmdId == this.cmdId &&
+          other.sessionId == this.sessionId &&
+          other.kind == this.kind &&
+          other.occurredAt == this.occurredAt);
+}
+
+class SessionEventsCompanion extends UpdateCompanion<SessionEvent> {
+  final Value<String> cmdId;
+  final Value<String> sessionId;
+  final Value<SessionCommandKind> kind;
+  final Value<int> occurredAt;
+  final Value<int> rowid;
+  const SessionEventsCompanion({
+    this.cmdId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SessionEventsCompanion.insert({
+    required String cmdId,
+    required String sessionId,
+    required SessionCommandKind kind,
+    required int occurredAt,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId),
+       sessionId = Value(sessionId),
+       kind = Value(kind),
+       occurredAt = Value(occurredAt);
+  static Insertable<SessionEvent> custom({
+    Expression<String>? cmdId,
+    Expression<String>? sessionId,
+    Expression<String>? kind,
+    Expression<int>? occurredAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (sessionId != null) 'session_id': sessionId,
+      if (kind != null) 'kind': kind,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SessionEventsCompanion copyWith({
+    Value<String>? cmdId,
+    Value<String>? sessionId,
+    Value<SessionCommandKind>? kind,
+    Value<int>? occurredAt,
+    Value<int>? rowid,
+  }) {
+    return SessionEventsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      sessionId: sessionId ?? this.sessionId,
+      kind: kind ?? this.kind,
+      occurredAt: occurredAt ?? this.occurredAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $SessionEventsTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<int>(occurredAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionEventsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('kind: $kind, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
+  late final $SessionsTable sessions = $SessionsTable(this);
+  late final $CourtsTable courts = $CourtsTable(this);
+  late final $MatchesTable matches = $MatchesTable(this);
   late final $PlayersTable players = $PlayersTable(this);
+  late final $PlayerSessionsTable playerSessions = $PlayerSessionsTable(this);
+  late final $MatchPlayersTable matchPlayers = $MatchPlayersTable(this);
+  late final Trigger matchPlayersSameSessionInsert = Trigger(
+    'CREATE TRIGGER match_players_same_session_insert BEFORE INSERT ON match_players WHEN EXISTS (SELECT 1 FROM matches AS m,player_sessions AS p WHERE m.id = NEW.match_id AND p.id = NEW.player_session_id AND m.session_id <> p.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'match_players_same_session_insert',
+  );
+  late final Trigger matchPlayersSameSessionUpdate = Trigger(
+    'CREATE TRIGGER match_players_same_session_update BEFORE UPDATE ON match_players WHEN EXISTS (SELECT 1 FROM matches AS m,player_sessions AS p WHERE m.id = NEW.match_id AND p.id = NEW.player_session_id AND m.session_id <> p.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'match_players_same_session_update',
+  );
+  late final Trigger matchesSameSessionInsert = Trigger(
+    'CREATE TRIGGER matches_same_session_insert BEFORE INSERT ON matches WHEN EXISTS (SELECT 1 FROM match_players AS a JOIN player_sessions AS p ON p.id = a.player_session_id WHERE a.match_id = NEW.id AND NEW.session_id <> p.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'matches_same_session_insert',
+  );
+  late final Trigger matchesSameSessionUpdate = Trigger(
+    'CREATE TRIGGER matches_same_session_update BEFORE UPDATE OF id, session_id ON matches WHEN EXISTS (SELECT 1 FROM match_players AS a JOIN player_sessions AS p ON p.id = a.player_session_id WHERE a.match_id = NEW.id AND NEW.session_id <> p.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'matches_same_session_update',
+  );
+  late final Trigger playerSessionsSameSessionInsert = Trigger(
+    'CREATE TRIGGER player_sessions_same_session_insert BEFORE INSERT ON player_sessions WHEN EXISTS (SELECT 1 FROM match_players AS a JOIN matches AS m ON m.id = a.match_id WHERE a.player_session_id = NEW.id AND m.session_id <> NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'player_sessions_same_session_insert',
+  );
+  late final Trigger playerSessionsSameSessionUpdate = Trigger(
+    'CREATE TRIGGER player_sessions_same_session_update BEFORE UPDATE OF id, session_id ON player_sessions WHEN EXISTS (SELECT 1 FROM match_players AS a JOIN matches AS m ON m.id = a.match_id WHERE a.player_session_id = NEW.id AND m.session_id <> NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
+    'player_sessions_same_session_update',
+  );
   late final $PlayerProfileCommandsTable playerProfileCommands =
       $PlayerProfileCommandsTable(this);
   late final $AppliedCommandsTable appliedCommands = $AppliedCommandsTable(
     this,
   );
-  late final $SessionsTable sessions = $SessionsTable(this);
-  late final $PlayerSessionsTable playerSessions = $PlayerSessionsTable(this);
   late final $SessionEventsTable sessionEvents = $SessionEventsTable(this);
-  late final $CourtsTable courts = $CourtsTable(this);
-  late final $MatchesTable matches = $MatchesTable(this);
-  late final $MatchPlayersTable matchPlayers = $MatchPlayersTable(this);
   late final Index oneInProgressMatchPerCourt = Index(
     'one_in_progress_match_per_court',
     'CREATE UNIQUE INDEX one_in_progress_match_per_court ON matches (court_id) WHERE status = \'in_progress\'',
@@ -3715,595 +3739,71 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
-    players,
-    playerProfileCommands,
-    appliedCommands,
     sessions,
-    playerSessions,
-    sessionEvents,
     courts,
     matches,
+    players,
+    playerSessions,
     matchPlayers,
+    matchPlayersSameSessionInsert,
+    matchPlayersSameSessionUpdate,
+    matchesSameSessionInsert,
+    matchesSameSessionUpdate,
+    playerSessionsSameSessionInsert,
+    playerSessionsSameSessionUpdate,
+    playerProfileCommands,
+    appliedCommands,
+    sessionEvents,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
   ];
-}
-
-typedef $$PlayersTableCreateCompanionBuilder =
-    PlayersCompanion Function({
-      required String id,
-      required String name,
-      Value<String?> avatarPath,
-      required int skillLevel,
-      Value<int> rowid,
-    });
-typedef $$PlayersTableUpdateCompanionBuilder =
-    PlayersCompanion Function({
-      Value<String> id,
-      Value<String> name,
-      Value<String?> avatarPath,
-      Value<int> skillLevel,
-      Value<int> rowid,
-    });
-
-final class $$PlayersTableReferences
-    extends BaseReferences<_$CourtQueueDatabase, $PlayersTable, Player> {
-  $$PlayersTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$PlayerSessionsTable, List<PlayerSession>>
-  _playerSessionsRefsTable(_$CourtQueueDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.playerSessions,
-        aliasName: 'players__id__player_sessions__player_id',
-      );
-
-  $$PlayerSessionsTableProcessedTableManager get playerSessionsRefs {
-    final manager = $$PlayerSessionsTableTableManager(
-      $_db,
-      $_db.playerSessions,
-    ).filter((f) => f.playerId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_playerSessionsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
-class $$PlayersTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
-  $$PlayersTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get avatarPath => $composableBuilder(
-    column: $table.avatarPath,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get skillLevel => $composableBuilder(
-    column: $table.skillLevel,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  Expression<bool> playerSessionsRefs(
-    Expression<bool> Function($$PlayerSessionsTableFilterComposer f) f,
-  ) {
-    final $$PlayerSessionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.playerSessions,
-      getReferencedColumn: (t) => t.playerId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayerSessionsTableFilterComposer(
-            $db: $db,
-            $table: $db.playerSessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$PlayersTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
-  $$PlayersTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get avatarPath => $composableBuilder(
-    column: $table.avatarPath,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get skillLevel => $composableBuilder(
-    column: $table.skillLevel,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$PlayersTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
-  $$PlayersTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get name =>
-      $composableBuilder(column: $table.name, builder: (column) => column);
-
-  GeneratedColumn<String> get avatarPath => $composableBuilder(
-    column: $table.avatarPath,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get skillLevel => $composableBuilder(
-    column: $table.skillLevel,
-    builder: (column) => column,
-  );
-
-  Expression<T> playerSessionsRefs<T extends Object>(
-    Expression<T> Function($$PlayerSessionsTableAnnotationComposer a) f,
-  ) {
-    final $$PlayerSessionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.playerSessions,
-      getReferencedColumn: (t) => t.playerId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayerSessionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.playerSessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$PlayersTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $PlayersTable,
-          Player,
-          $$PlayersTableFilterComposer,
-          $$PlayersTableOrderingComposer,
-          $$PlayersTableAnnotationComposer,
-          $$PlayersTableCreateCompanionBuilder,
-          $$PlayersTableUpdateCompanionBuilder,
-          (Player, $$PlayersTableReferences),
-          Player,
-          PrefetchHooks Function({bool playerSessionsRefs})
-        > {
-  $$PlayersTableTableManager(_$CourtQueueDatabase db, $PlayersTable table)
-    : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$PlayersTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$PlayersTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$PlayersTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> id = const Value.absent(),
-                Value<String> name = const Value.absent(),
-                Value<String?> avatarPath = const Value.absent(),
-                Value<int> skillLevel = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => PlayersCompanion(
-                id: id,
-                name: name,
-                avatarPath: avatarPath,
-                skillLevel: skillLevel,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String id,
-                required String name,
-                Value<String?> avatarPath = const Value.absent(),
-                required int skillLevel,
-                Value<int> rowid = const Value.absent(),
-              }) => PlayersCompanion.insert(
-                id: id,
-                name: name,
-                avatarPath: avatarPath,
-                skillLevel: skillLevel,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$PlayersTable, Player>(table),
-                  $$PlayersTableReferences(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: ({playerSessionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (playerSessionsRefs) db.playerSessions,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (playerSessionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      Player,
-                      $PlayersTable,
-                      PlayerSession,
-                      $PlayerSessionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PlayersTableReferences
-                          ._playerSessionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$PlayersTableReferences(
-                        db,
-                        table,
-                        p0,
-                      ).playerSessionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'player_id',
-                      typedResults: items,
-                    ),
-                ];
-              },
-            );
-          },
-        ),
-      );
-}
-
-typedef $$PlayersTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $PlayersTable,
-      Player,
-      $$PlayersTableFilterComposer,
-      $$PlayersTableOrderingComposer,
-      $$PlayersTableAnnotationComposer,
-      $$PlayersTableCreateCompanionBuilder,
-      $$PlayersTableUpdateCompanionBuilder,
-      (Player, $$PlayersTableReferences),
-      Player,
-      PrefetchHooks Function({bool playerSessionsRefs})
-    >;
-typedef $$PlayerProfileCommandsTableCreateCompanionBuilder =
-    PlayerProfileCommandsCompanion Function({
-      required String cmdId,
-      Value<int> rowid,
-    });
-typedef $$PlayerProfileCommandsTableUpdateCompanionBuilder =
-    PlayerProfileCommandsCompanion Function({
-      Value<String> cmdId,
-      Value<int> rowid,
-    });
-
-class $$PlayerProfileCommandsTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
-  $$PlayerProfileCommandsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$PlayerProfileCommandsTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
-  $$PlayerProfileCommandsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$PlayerProfileCommandsTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
-  $$PlayerProfileCommandsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get cmdId =>
-      $composableBuilder(column: $table.cmdId, builder: (column) => column);
-}
-
-class $$PlayerProfileCommandsTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $PlayerProfileCommandsTable,
-          AppliedPlayerProfileCommand,
-          $$PlayerProfileCommandsTableFilterComposer,
-          $$PlayerProfileCommandsTableOrderingComposer,
-          $$PlayerProfileCommandsTableAnnotationComposer,
-          $$PlayerProfileCommandsTableCreateCompanionBuilder,
-          $$PlayerProfileCommandsTableUpdateCompanionBuilder,
-          (
-            AppliedPlayerProfileCommand,
-            BaseReferences<
-              _$CourtQueueDatabase,
-              $PlayerProfileCommandsTable,
-              AppliedPlayerProfileCommand
-            >,
-          ),
-          AppliedPlayerProfileCommand,
-          PrefetchHooks Function()
-        > {
-  $$PlayerProfileCommandsTableTableManager(
-    _$CourtQueueDatabase db,
-    $PlayerProfileCommandsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$PlayerProfileCommandsTableFilterComposer(
-                $db: db,
-                $table: table,
-              ),
-          createOrderingComposer: () =>
-              $$PlayerProfileCommandsTableOrderingComposer(
-                $db: db,
-                $table: table,
-              ),
-          createComputedFieldComposer: () =>
-              $$PlayerProfileCommandsTableAnnotationComposer(
-                $db: db,
-                $table: table,
-              ),
-          updateCompanionCallback:
-              ({
-                Value<String> cmdId = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => PlayerProfileCommandsCompanion(cmdId: cmdId, rowid: rowid),
-          createCompanionCallback:
-              ({
-                required String cmdId,
-                Value<int> rowid = const Value.absent(),
-              }) => PlayerProfileCommandsCompanion.insert(
-                cmdId: cmdId,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<
-                    $PlayerProfileCommandsTable,
-                    AppliedPlayerProfileCommand
-                  >(table),
-                  BaseReferences<
-                    _$CourtQueueDatabase,
-                    $PlayerProfileCommandsTable,
-                    AppliedPlayerProfileCommand
-                  >(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$PlayerProfileCommandsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $PlayerProfileCommandsTable,
-      AppliedPlayerProfileCommand,
-      $$PlayerProfileCommandsTableFilterComposer,
-      $$PlayerProfileCommandsTableOrderingComposer,
-      $$PlayerProfileCommandsTableAnnotationComposer,
-      $$PlayerProfileCommandsTableCreateCompanionBuilder,
-      $$PlayerProfileCommandsTableUpdateCompanionBuilder,
-      (
-        AppliedPlayerProfileCommand,
-        BaseReferences<
-          _$CourtQueueDatabase,
-          $PlayerProfileCommandsTable,
-          AppliedPlayerProfileCommand
-        >,
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'match_players',
+        limitUpdateKind: UpdateKind.insert,
       ),
-      AppliedPlayerProfileCommand,
-      PrefetchHooks Function()
-    >;
-typedef $$AppliedCommandsTableCreateCompanionBuilder =
-    AppliedCommandsCompanion Function({
-      required String cmdId,
-      Value<int> rowid,
-    });
-typedef $$AppliedCommandsTableUpdateCompanionBuilder =
-    AppliedCommandsCompanion Function({Value<String> cmdId, Value<int> rowid});
-
-class $$AppliedCommandsTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$AppliedCommandsTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$AppliedCommandsTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get cmdId =>
-      $composableBuilder(column: $table.cmdId, builder: (column) => column);
-}
-
-class $$AppliedCommandsTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $AppliedCommandsTable,
-          AppliedCommand,
-          $$AppliedCommandsTableFilterComposer,
-          $$AppliedCommandsTableOrderingComposer,
-          $$AppliedCommandsTableAnnotationComposer,
-          $$AppliedCommandsTableCreateCompanionBuilder,
-          $$AppliedCommandsTableUpdateCompanionBuilder,
-          (
-            AppliedCommand,
-            BaseReferences<
-              _$CourtQueueDatabase,
-              $AppliedCommandsTable,
-              AppliedCommand
-            >,
-          ),
-          AppliedCommand,
-          PrefetchHooks Function()
-        > {
-  $$AppliedCommandsTableTableManager(
-    _$CourtQueueDatabase db,
-    $AppliedCommandsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$AppliedCommandsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$AppliedCommandsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$AppliedCommandsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> cmdId = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => AppliedCommandsCompanion(cmdId: cmdId, rowid: rowid),
-          createCompanionCallback:
-              ({
-                required String cmdId,
-                Value<int> rowid = const Value.absent(),
-              }) => AppliedCommandsCompanion.insert(cmdId: cmdId, rowid: rowid),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$AppliedCommandsTable, AppliedCommand>(table),
-                  BaseReferences<
-                    _$CourtQueueDatabase,
-                    $AppliedCommandsTable,
-                    AppliedCommand
-                  >(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$AppliedCommandsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $AppliedCommandsTable,
-      AppliedCommand,
-      $$AppliedCommandsTableFilterComposer,
-      $$AppliedCommandsTableOrderingComposer,
-      $$AppliedCommandsTableAnnotationComposer,
-      $$AppliedCommandsTableCreateCompanionBuilder,
-      $$AppliedCommandsTableUpdateCompanionBuilder,
-      (
-        AppliedCommand,
-        BaseReferences<
-          _$CourtQueueDatabase,
-          $AppliedCommandsTable,
-          AppliedCommand
-        >,
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'match_players',
+        limitUpdateKind: UpdateKind.update,
       ),
-      AppliedCommand,
-      PrefetchHooks Function()
-    >;
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'matches',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'matches',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'player_sessions',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'player_sessions',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+  ]);
+}
+
 typedef $$SessionsTableCreateCompanionBuilder =
     SessionsCompanion Function({
       required String id,
@@ -4336,44 +3836,6 @@ typedef $$SessionsTableUpdateCompanionBuilder =
 final class $$SessionsTableReferences
     extends BaseReferences<_$CourtQueueDatabase, $SessionsTable, Session> {
   $$SessionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$PlayerSessionsTable, List<PlayerSession>>
-  _playerSessionsRefsTable(_$CourtQueueDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.playerSessions,
-        aliasName: 'sessions__id__player_sessions__session_id',
-      );
-
-  $$PlayerSessionsTableProcessedTableManager get playerSessionsRefs {
-    final manager = $$PlayerSessionsTableTableManager(
-      $_db,
-      $_db.playerSessions,
-    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_playerSessionsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$SessionEventsTable, List<SessionEvent>>
-  _sessionEventsRefsTable(_$CourtQueueDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.sessionEvents,
-        aliasName: 'sessions__id__session_events__session_id',
-      );
-
-  $$SessionEventsTableProcessedTableManager get sessionEventsRefs {
-    final manager = $$SessionEventsTableTableManager(
-      $_db,
-      $_db.sessionEvents,
-    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_sessionEventsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
 
   static MultiTypedResultKey<$CourtsTable, List<CourtRow>> _courtsRefsTable(
     _$CourtQueueDatabase db,
@@ -4408,6 +3870,44 @@ final class $$SessionsTableReferences
     ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_matchesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$PlayerSessionsTable, List<PlayerSession>>
+  _playerSessionsRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.playerSessions,
+        aliasName: 'sessions__id__player_sessions__session_id',
+      );
+
+  $$PlayerSessionsTableProcessedTableManager get playerSessionsRefs {
+    final manager = $$PlayerSessionsTableTableManager(
+      $_db,
+      $_db.playerSessions,
+    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_playerSessionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SessionEventsTable, List<SessionEvent>>
+  _sessionEventsRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.sessionEvents,
+        aliasName: 'sessions__id__session_events__session_id',
+      );
+
+  $$SessionEventsTableProcessedTableManager get sessionEventsRefs {
+    final manager = $$SessionEventsTableTableManager(
+      $_db,
+      $_db.sessionEvents,
+    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sessionEventsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4474,56 +3974,6 @@ class $$SessionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  Expression<bool> playerSessionsRefs(
-    Expression<bool> Function($$PlayerSessionsTableFilterComposer f) f,
-  ) {
-    final $$PlayerSessionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.playerSessions,
-      getReferencedColumn: (t) => t.sessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayerSessionsTableFilterComposer(
-            $db: $db,
-            $table: $db.playerSessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> sessionEventsRefs(
-    Expression<bool> Function($$SessionEventsTableFilterComposer f) f,
-  ) {
-    final $$SessionEventsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.sessionEvents,
-      getReferencedColumn: (t) => t.sessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionEventsTableFilterComposer(
-            $db: $db,
-            $table: $db.sessionEvents,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
   Expression<bool> courtsRefs(
     Expression<bool> Function($$CourtsTableFilterComposer f) f,
   ) {
@@ -4565,6 +4015,56 @@ class $$SessionsTableFilterComposer
           }) => $$MatchesTableFilterComposer(
             $db: $db,
             $table: $db.matches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> playerSessionsRefs(
+    Expression<bool> Function($$PlayerSessionsTableFilterComposer f) f,
+  ) {
+    final $$PlayerSessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sessionEventsRefs(
+    Expression<bool> Function($$SessionEventsTableFilterComposer f) f,
+  ) {
+    final $$SessionEventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sessionEvents,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionEventsTableFilterComposer(
+            $db: $db,
+            $table: $db.sessionEvents,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4684,56 +4184,6 @@ class $$SessionsTableAnnotationComposer
   GeneratedColumn<int> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
 
-  Expression<T> playerSessionsRefs<T extends Object>(
-    Expression<T> Function($$PlayerSessionsTableAnnotationComposer a) f,
-  ) {
-    final $$PlayerSessionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.playerSessions,
-      getReferencedColumn: (t) => t.sessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayerSessionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.playerSessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> sessionEventsRefs<T extends Object>(
-    Expression<T> Function($$SessionEventsTableAnnotationComposer a) f,
-  ) {
-    final $$SessionEventsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.sessionEvents,
-      getReferencedColumn: (t) => t.sessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionEventsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.sessionEvents,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
   Expression<T> courtsRefs<T extends Object>(
     Expression<T> Function($$CourtsTableAnnotationComposer a) f,
   ) {
@@ -4783,6 +4233,56 @@ class $$SessionsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> playerSessionsRefs<T extends Object>(
+    Expression<T> Function($$PlayerSessionsTableAnnotationComposer a) f,
+  ) {
+    final $$PlayerSessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> sessionEventsRefs<T extends Object>(
+    Expression<T> Function($$SessionEventsTableAnnotationComposer a) f,
+  ) {
+    final $$SessionEventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sessionEvents,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionEventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessionEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SessionsTableTableManager
@@ -4799,10 +4299,10 @@ class $$SessionsTableTableManager
           (Session, $$SessionsTableReferences),
           Session,
           PrefetchHooks Function({
-            bool playerSessionsRefs,
-            bool sessionEventsRefs,
             bool courtsRefs,
             bool matchesRefs,
+            bool playerSessionsRefs,
+            bool sessionEventsRefs,
           })
         > {
   $$SessionsTableTableManager(_$CourtQueueDatabase db, $SessionsTable table)
@@ -4878,62 +4378,22 @@ class $$SessionsTableTableManager
               .toList(),
           prefetchHooksCallback:
               ({
-                playerSessionsRefs = false,
-                sessionEventsRefs = false,
                 courtsRefs = false,
                 matchesRefs = false,
+                playerSessionsRefs = false,
+                sessionEventsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
-                    if (playerSessionsRefs) db.playerSessions,
-                    if (sessionEventsRefs) db.sessionEvents,
                     if (courtsRefs) db.courts,
                     if (matchesRefs) db.matches,
+                    if (playerSessionsRefs) db.playerSessions,
+                    if (sessionEventsRefs) db.sessionEvents,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
                     return [
-                      if (playerSessionsRefs)
-                        await $_getPrefetchedDataByColumns<
-                          Session,
-                          $SessionsTable,
-                          PlayerSession,
-                          $PlayerSessionsTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$SessionsTableReferences
-                              ._playerSessionsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$SessionsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).playerSessionsRefs,
-                          currentColumn: 'id',
-                          referencedColumn: 'session_id',
-                          typedResults: items,
-                        ),
-                      if (sessionEventsRefs)
-                        await $_getPrefetchedDataByColumns<
-                          Session,
-                          $SessionsTable,
-                          SessionEvent,
-                          $SessionEventsTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$SessionsTableReferences
-                              ._sessionEventsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$SessionsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).sessionEventsRefs,
-                          currentColumn: 'id',
-                          referencedColumn: 'session_id',
-                          typedResults: items,
-                        ),
                       if (courtsRefs)
                         await $_getPrefetchedDataByColumns<
                           Session,
@@ -4974,6 +4434,46 @@ class $$SessionsTableTableManager
                           referencedColumn: 'session_id',
                           typedResults: items,
                         ),
+                      if (playerSessionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Session,
+                          $SessionsTable,
+                          PlayerSession,
+                          $PlayerSessionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SessionsTableReferences
+                              ._playerSessionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).playerSessionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'session_id',
+                          typedResults: items,
+                        ),
+                      if (sessionEventsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Session,
+                          $SessionsTable,
+                          SessionEvent,
+                          $SessionEventsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SessionsTableReferences
+                              ._sessionEventsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sessionEventsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'session_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4995,973 +4495,11 @@ typedef $$SessionsTableProcessedTableManager =
       (Session, $$SessionsTableReferences),
       Session,
       PrefetchHooks Function({
-        bool playerSessionsRefs,
-        bool sessionEventsRefs,
         bool courtsRefs,
         bool matchesRefs,
+        bool playerSessionsRefs,
+        bool sessionEventsRefs,
       })
-    >;
-typedef $$PlayerSessionsTableCreateCompanionBuilder =
-    PlayerSessionsCompanion Function({
-      required String id,
-      required String sessionId,
-      required String playerId,
-      required AttendanceStatus status,
-      Value<int?> expectedArrivalAt,
-      Value<int?> expectedDepartureAt,
-      Value<int?> actualArrivalAt,
-      Value<int?> actualDepartureAt,
-      Value<int?> waitingSince,
-      Value<bool> everPresent,
-      Value<int?> removedAt,
-      Value<int> rowid,
-    });
-typedef $$PlayerSessionsTableUpdateCompanionBuilder =
-    PlayerSessionsCompanion Function({
-      Value<String> id,
-      Value<String> sessionId,
-      Value<String> playerId,
-      Value<AttendanceStatus> status,
-      Value<int?> expectedArrivalAt,
-      Value<int?> expectedDepartureAt,
-      Value<int?> actualArrivalAt,
-      Value<int?> actualDepartureAt,
-      Value<int?> waitingSince,
-      Value<bool> everPresent,
-      Value<int?> removedAt,
-      Value<int> rowid,
-    });
-
-final class $$PlayerSessionsTableReferences
-    extends
-        BaseReferences<
-          _$CourtQueueDatabase,
-          $PlayerSessionsTable,
-          PlayerSession
-        > {
-  $$PlayerSessionsTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
-      db.sessions.createAlias('player_sessions__session_id__sessions__id');
-
-  $$SessionsTableProcessedTableManager get sessionId {
-    final $_column = $_itemColumn<String>('session_id')!;
-
-    final manager = $$SessionsTableTableManager(
-      $_db,
-      $_db.sessions,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $PlayersTable _playerIdTable(_$CourtQueueDatabase db) =>
-      db.players.createAlias('player_sessions__player_id__players__id');
-
-  $$PlayersTableProcessedTableManager get playerId {
-    final $_column = $_itemColumn<String>('player_id')!;
-
-    final manager = $$PlayersTableTableManager(
-      $_db,
-      $_db.players,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_playerIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<$MatchPlayersTable, List<MatchPlayer>>
-  _matchPlayersRefsTable(_$CourtQueueDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.matchPlayers,
-        aliasName: 'player_sessions__id__match_players__player_session_id',
-      );
-
-  $$MatchPlayersTableProcessedTableManager get matchPlayersRefs {
-    final manager = $$MatchPlayersTableTableManager($_db, $_db.matchPlayers)
-        .filter(
-          (f) => f.playerSessionId.id.sqlEquals($_itemColumn<String>('id')!),
-        );
-
-    final cache = $_typedResult.readTableOrNull(_matchPlayersRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
-class $$PlayerSessionsTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
-  $$PlayerSessionsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnWithTypeConverterFilters<AttendanceStatus, AttendanceStatus, String>
-  get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnWithTypeConverterFilters(column),
-  );
-
-  ColumnFilters<int> get expectedArrivalAt => $composableBuilder(
-    column: $table.expectedArrivalAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get expectedDepartureAt => $composableBuilder(
-    column: $table.expectedDepartureAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get actualArrivalAt => $composableBuilder(
-    column: $table.actualArrivalAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get actualDepartureAt => $composableBuilder(
-    column: $table.actualDepartureAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get waitingSince => $composableBuilder(
-    column: $table.waitingSince,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get everPresent => $composableBuilder(
-    column: $table.everPresent,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get removedAt => $composableBuilder(
-    column: $table.removedAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  $$SessionsTableFilterComposer get sessionId {
-    final $$SessionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableFilterComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$PlayersTableFilterComposer get playerId {
-    final $$PlayersTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.playerId,
-      referencedTable: $db.players,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayersTableFilterComposer(
-            $db: $db,
-            $table: $db.players,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<bool> matchPlayersRefs(
-    Expression<bool> Function($$MatchPlayersTableFilterComposer f) f,
-  ) {
-    final $$MatchPlayersTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.matchPlayers,
-      getReferencedColumn: (t) => t.playerSessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MatchPlayersTableFilterComposer(
-            $db: $db,
-            $table: $db.matchPlayers,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$PlayerSessionsTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
-  $$PlayerSessionsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get expectedArrivalAt => $composableBuilder(
-    column: $table.expectedArrivalAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get expectedDepartureAt => $composableBuilder(
-    column: $table.expectedDepartureAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get actualArrivalAt => $composableBuilder(
-    column: $table.actualArrivalAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get actualDepartureAt => $composableBuilder(
-    column: $table.actualDepartureAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get waitingSince => $composableBuilder(
-    column: $table.waitingSince,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get everPresent => $composableBuilder(
-    column: $table.everPresent,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get removedAt => $composableBuilder(
-    column: $table.removedAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  $$SessionsTableOrderingComposer get sessionId {
-    final $$SessionsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableOrderingComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$PlayersTableOrderingComposer get playerId {
-    final $$PlayersTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.playerId,
-      referencedTable: $db.players,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayersTableOrderingComposer(
-            $db: $db,
-            $table: $db.players,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$PlayerSessionsTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
-  $$PlayerSessionsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumnWithTypeConverter<AttendanceStatus, String> get status =>
-      $composableBuilder(column: $table.status, builder: (column) => column);
-
-  GeneratedColumn<int> get expectedArrivalAt => $composableBuilder(
-    column: $table.expectedArrivalAt,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get expectedDepartureAt => $composableBuilder(
-    column: $table.expectedDepartureAt,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get actualArrivalAt => $composableBuilder(
-    column: $table.actualArrivalAt,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get actualDepartureAt => $composableBuilder(
-    column: $table.actualDepartureAt,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get waitingSince => $composableBuilder(
-    column: $table.waitingSince,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<bool> get everPresent => $composableBuilder(
-    column: $table.everPresent,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get removedAt =>
-      $composableBuilder(column: $table.removedAt, builder: (column) => column);
-
-  $$SessionsTableAnnotationComposer get sessionId {
-    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$PlayersTableAnnotationComposer get playerId {
-    final $$PlayersTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.playerId,
-      referencedTable: $db.players,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$PlayersTableAnnotationComposer(
-            $db: $db,
-            $table: $db.players,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<T> matchPlayersRefs<T extends Object>(
-    Expression<T> Function($$MatchPlayersTableAnnotationComposer a) f,
-  ) {
-    final $$MatchPlayersTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.matchPlayers,
-      getReferencedColumn: (t) => t.playerSessionId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$MatchPlayersTableAnnotationComposer(
-            $db: $db,
-            $table: $db.matchPlayers,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-}
-
-class $$PlayerSessionsTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $PlayerSessionsTable,
-          PlayerSession,
-          $$PlayerSessionsTableFilterComposer,
-          $$PlayerSessionsTableOrderingComposer,
-          $$PlayerSessionsTableAnnotationComposer,
-          $$PlayerSessionsTableCreateCompanionBuilder,
-          $$PlayerSessionsTableUpdateCompanionBuilder,
-          (PlayerSession, $$PlayerSessionsTableReferences),
-          PlayerSession,
-          PrefetchHooks Function({
-            bool sessionId,
-            bool playerId,
-            bool matchPlayersRefs,
-          })
-        > {
-  $$PlayerSessionsTableTableManager(
-    _$CourtQueueDatabase db,
-    $PlayerSessionsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$PlayerSessionsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$PlayerSessionsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$PlayerSessionsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> id = const Value.absent(),
-                Value<String> sessionId = const Value.absent(),
-                Value<String> playerId = const Value.absent(),
-                Value<AttendanceStatus> status = const Value.absent(),
-                Value<int?> expectedArrivalAt = const Value.absent(),
-                Value<int?> expectedDepartureAt = const Value.absent(),
-                Value<int?> actualArrivalAt = const Value.absent(),
-                Value<int?> actualDepartureAt = const Value.absent(),
-                Value<int?> waitingSince = const Value.absent(),
-                Value<bool> everPresent = const Value.absent(),
-                Value<int?> removedAt = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => PlayerSessionsCompanion(
-                id: id,
-                sessionId: sessionId,
-                playerId: playerId,
-                status: status,
-                expectedArrivalAt: expectedArrivalAt,
-                expectedDepartureAt: expectedDepartureAt,
-                actualArrivalAt: actualArrivalAt,
-                actualDepartureAt: actualDepartureAt,
-                waitingSince: waitingSince,
-                everPresent: everPresent,
-                removedAt: removedAt,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String id,
-                required String sessionId,
-                required String playerId,
-                required AttendanceStatus status,
-                Value<int?> expectedArrivalAt = const Value.absent(),
-                Value<int?> expectedDepartureAt = const Value.absent(),
-                Value<int?> actualArrivalAt = const Value.absent(),
-                Value<int?> actualDepartureAt = const Value.absent(),
-                Value<int?> waitingSince = const Value.absent(),
-                Value<bool> everPresent = const Value.absent(),
-                Value<int?> removedAt = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => PlayerSessionsCompanion.insert(
-                id: id,
-                sessionId: sessionId,
-                playerId: playerId,
-                status: status,
-                expectedArrivalAt: expectedArrivalAt,
-                expectedDepartureAt: expectedDepartureAt,
-                actualArrivalAt: actualArrivalAt,
-                actualDepartureAt: actualDepartureAt,
-                waitingSince: waitingSince,
-                everPresent: everPresent,
-                removedAt: removedAt,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$PlayerSessionsTable, PlayerSession>(table),
-                  $$PlayerSessionsTableReferences(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback:
-              ({
-                sessionId = false,
-                playerId = false,
-                matchPlayersRefs = false,
-              }) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (matchPlayersRefs) db.matchPlayers,
-                  ],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (sessionId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.sessionId,
-                                    referencedTable:
-                                        $$PlayerSessionsTableReferences
-                                            ._sessionIdTable(db),
-                                    referencedColumn:
-                                        $$PlayerSessionsTableReferences
-                                            ._sessionIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-                        if (playerId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.playerId,
-                                    referencedTable:
-                                        $$PlayerSessionsTableReferences
-                                            ._playerIdTable(db),
-                                    referencedColumn:
-                                        $$PlayerSessionsTableReferences
-                                            ._playerIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-
-                        return state;
-                      },
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (matchPlayersRefs)
-                        await $_getPrefetchedDataByColumns<
-                          PlayerSession,
-                          $PlayerSessionsTable,
-                          MatchPlayer,
-                          $MatchPlayersTable
-                        >(
-                          currentTable: table,
-                          referencedTable: $$PlayerSessionsTableReferences
-                              ._matchPlayersRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$PlayerSessionsTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).matchPlayersRefs,
-                          currentColumn: 'id',
-                          referencedColumn: 'player_session_id',
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
-        ),
-      );
-}
-
-typedef $$PlayerSessionsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $PlayerSessionsTable,
-      PlayerSession,
-      $$PlayerSessionsTableFilterComposer,
-      $$PlayerSessionsTableOrderingComposer,
-      $$PlayerSessionsTableAnnotationComposer,
-      $$PlayerSessionsTableCreateCompanionBuilder,
-      $$PlayerSessionsTableUpdateCompanionBuilder,
-      (PlayerSession, $$PlayerSessionsTableReferences),
-      PlayerSession,
-      PrefetchHooks Function({
-        bool sessionId,
-        bool playerId,
-        bool matchPlayersRefs,
-      })
-    >;
-typedef $$SessionEventsTableCreateCompanionBuilder =
-    SessionEventsCompanion Function({
-      required String cmdId,
-      required String sessionId,
-      required SessionCommandKind kind,
-      required int occurredAt,
-      Value<int> rowid,
-    });
-typedef $$SessionEventsTableUpdateCompanionBuilder =
-    SessionEventsCompanion Function({
-      Value<String> cmdId,
-      Value<String> sessionId,
-      Value<SessionCommandKind> kind,
-      Value<int> occurredAt,
-      Value<int> rowid,
-    });
-
-final class $$SessionEventsTableReferences
-    extends
-        BaseReferences<
-          _$CourtQueueDatabase,
-          $SessionEventsTable,
-          SessionEvent
-        > {
-  $$SessionEventsTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
-      db.sessions.createAlias('session_events__session_id__sessions__id');
-
-  $$SessionsTableProcessedTableManager get sessionId {
-    final $_column = $_itemColumn<String>('session_id')!;
-
-    final manager = $$SessionsTableTableManager(
-      $_db,
-      $_db.sessions,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
-class $$SessionEventsTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
-  $$SessionEventsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnWithTypeConverterFilters<SessionCommandKind, SessionCommandKind, String>
-  get kind => $composableBuilder(
-    column: $table.kind,
-    builder: (column) => ColumnWithTypeConverterFilters(column),
-  );
-
-  ColumnFilters<int> get occurredAt => $composableBuilder(
-    column: $table.occurredAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  $$SessionsTableFilterComposer get sessionId {
-    final $$SessionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableFilterComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$SessionEventsTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
-  $$SessionEventsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get kind => $composableBuilder(
-    column: $table.kind,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get occurredAt => $composableBuilder(
-    column: $table.occurredAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  $$SessionsTableOrderingComposer get sessionId {
-    final $$SessionsTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableOrderingComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$SessionEventsTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
-  $$SessionEventsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get cmdId =>
-      $composableBuilder(column: $table.cmdId, builder: (column) => column);
-
-  GeneratedColumnWithTypeConverter<SessionCommandKind, String> get kind =>
-      $composableBuilder(column: $table.kind, builder: (column) => column);
-
-  GeneratedColumn<int> get occurredAt => $composableBuilder(
-    column: $table.occurredAt,
-    builder: (column) => column,
-  );
-
-  $$SessionsTableAnnotationComposer get sessionId {
-    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.sessionId,
-      referencedTable: $db.sessions,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$SessionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.sessions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-}
-
-class $$SessionEventsTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $SessionEventsTable,
-          SessionEvent,
-          $$SessionEventsTableFilterComposer,
-          $$SessionEventsTableOrderingComposer,
-          $$SessionEventsTableAnnotationComposer,
-          $$SessionEventsTableCreateCompanionBuilder,
-          $$SessionEventsTableUpdateCompanionBuilder,
-          (SessionEvent, $$SessionEventsTableReferences),
-          SessionEvent,
-          PrefetchHooks Function({bool sessionId})
-        > {
-  $$SessionEventsTableTableManager(
-    _$CourtQueueDatabase db,
-    $SessionEventsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$SessionEventsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$SessionEventsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$SessionEventsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> cmdId = const Value.absent(),
-                Value<String> sessionId = const Value.absent(),
-                Value<SessionCommandKind> kind = const Value.absent(),
-                Value<int> occurredAt = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => SessionEventsCompanion(
-                cmdId: cmdId,
-                sessionId: sessionId,
-                kind: kind,
-                occurredAt: occurredAt,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String cmdId,
-                required String sessionId,
-                required SessionCommandKind kind,
-                required int occurredAt,
-                Value<int> rowid = const Value.absent(),
-              }) => SessionEventsCompanion.insert(
-                cmdId: cmdId,
-                sessionId: sessionId,
-                kind: kind,
-                occurredAt: occurredAt,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$SessionEventsTable, SessionEvent>(table),
-                  $$SessionEventsTableReferences(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: ({sessionId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (sessionId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.sessionId,
-                                referencedTable: $$SessionEventsTableReferences
-                                    ._sessionIdTable(db),
-                                referencedColumn: $$SessionEventsTableReferences
-                                    ._sessionIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
-        ),
-      );
-}
-
-typedef $$SessionEventsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $SessionEventsTable,
-      SessionEvent,
-      $$SessionEventsTableFilterComposer,
-      $$SessionEventsTableOrderingComposer,
-      $$SessionEventsTableAnnotationComposer,
-      $$SessionEventsTableCreateCompanionBuilder,
-      $$SessionEventsTableUpdateCompanionBuilder,
-      (SessionEvent, $$SessionEventsTableReferences),
-      SessionEvent,
-      PrefetchHooks Function({bool sessionId})
     >;
 typedef $$CourtsTableCreateCompanionBuilder =
     CourtsCompanion Function({
@@ -6799,6 +5337,945 @@ typedef $$MatchesTableProcessedTableManager =
       MatchRow,
       PrefetchHooks Function({bool sessionId, bool matchPlayersRefs})
     >;
+typedef $$PlayersTableCreateCompanionBuilder =
+    PlayersCompanion Function({
+      required String id,
+      required String name,
+      Value<String?> avatarPath,
+      required int skillLevel,
+      Value<int> rowid,
+    });
+typedef $$PlayersTableUpdateCompanionBuilder =
+    PlayersCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String?> avatarPath,
+      Value<int> skillLevel,
+      Value<int> rowid,
+    });
+
+final class $$PlayersTableReferences
+    extends BaseReferences<_$CourtQueueDatabase, $PlayersTable, Player> {
+  $$PlayersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$PlayerSessionsTable, List<PlayerSession>>
+  _playerSessionsRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.playerSessions,
+        aliasName: 'players__id__player_sessions__player_id',
+      );
+
+  $$PlayerSessionsTableProcessedTableManager get playerSessionsRefs {
+    final manager = $$PlayerSessionsTableTableManager(
+      $_db,
+      $_db.playerSessions,
+    ).filter((f) => f.playerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_playerSessionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PlayersTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
+  $$PlayersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get avatarPath => $composableBuilder(
+    column: $table.avatarPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get skillLevel => $composableBuilder(
+    column: $table.skillLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> playerSessionsRefs(
+    Expression<bool> Function($$PlayerSessionsTableFilterComposer f) f,
+  ) {
+    final $$PlayerSessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.playerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PlayersTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
+  $$PlayersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get avatarPath => $composableBuilder(
+    column: $table.avatarPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get skillLevel => $composableBuilder(
+    column: $table.skillLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlayersTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $PlayersTable> {
+  $$PlayersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get avatarPath => $composableBuilder(
+    column: $table.avatarPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get skillLevel => $composableBuilder(
+    column: $table.skillLevel,
+    builder: (column) => column,
+  );
+
+  Expression<T> playerSessionsRefs<T extends Object>(
+    Expression<T> Function($$PlayerSessionsTableAnnotationComposer a) f,
+  ) {
+    final $$PlayerSessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.playerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PlayersTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $PlayersTable,
+          Player,
+          $$PlayersTableFilterComposer,
+          $$PlayersTableOrderingComposer,
+          $$PlayersTableAnnotationComposer,
+          $$PlayersTableCreateCompanionBuilder,
+          $$PlayersTableUpdateCompanionBuilder,
+          (Player, $$PlayersTableReferences),
+          Player,
+          PrefetchHooks Function({bool playerSessionsRefs})
+        > {
+  $$PlayersTableTableManager(_$CourtQueueDatabase db, $PlayersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlayersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlayersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlayersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> avatarPath = const Value.absent(),
+                Value<int> skillLevel = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlayersCompanion(
+                id: id,
+                name: name,
+                avatarPath: avatarPath,
+                skillLevel: skillLevel,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                Value<String?> avatarPath = const Value.absent(),
+                required int skillLevel,
+                Value<int> rowid = const Value.absent(),
+              }) => PlayersCompanion.insert(
+                id: id,
+                name: name,
+                avatarPath: avatarPath,
+                skillLevel: skillLevel,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlayersTable, Player>(table),
+                  $$PlayersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({playerSessionsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (playerSessionsRefs) db.playerSessions,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (playerSessionsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      Player,
+                      $PlayersTable,
+                      PlayerSession,
+                      $PlayerSessionsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$PlayersTableReferences
+                          ._playerSessionsRefsTable(db),
+                      managerFromTypedResult: (p0) => $$PlayersTableReferences(
+                        db,
+                        table,
+                        p0,
+                      ).playerSessionsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'player_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PlayersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $PlayersTable,
+      Player,
+      $$PlayersTableFilterComposer,
+      $$PlayersTableOrderingComposer,
+      $$PlayersTableAnnotationComposer,
+      $$PlayersTableCreateCompanionBuilder,
+      $$PlayersTableUpdateCompanionBuilder,
+      (Player, $$PlayersTableReferences),
+      Player,
+      PrefetchHooks Function({bool playerSessionsRefs})
+    >;
+typedef $$PlayerSessionsTableCreateCompanionBuilder =
+    PlayerSessionsCompanion Function({
+      required String id,
+      required String sessionId,
+      required String playerId,
+      required AttendanceStatus status,
+      Value<int?> expectedArrivalAt,
+      Value<int?> expectedDepartureAt,
+      Value<int?> actualArrivalAt,
+      Value<int?> actualDepartureAt,
+      Value<int?> waitingSince,
+      Value<bool> everPresent,
+      Value<int?> removedAt,
+      Value<int> rowid,
+    });
+typedef $$PlayerSessionsTableUpdateCompanionBuilder =
+    PlayerSessionsCompanion Function({
+      Value<String> id,
+      Value<String> sessionId,
+      Value<String> playerId,
+      Value<AttendanceStatus> status,
+      Value<int?> expectedArrivalAt,
+      Value<int?> expectedDepartureAt,
+      Value<int?> actualArrivalAt,
+      Value<int?> actualDepartureAt,
+      Value<int?> waitingSince,
+      Value<bool> everPresent,
+      Value<int?> removedAt,
+      Value<int> rowid,
+    });
+
+final class $$PlayerSessionsTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $PlayerSessionsTable,
+          PlayerSession
+        > {
+  $$PlayerSessionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
+      db.sessions.createAlias('player_sessions__session_id__sessions__id');
+
+  $$SessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<String>('session_id')!;
+
+    final manager = $$SessionsTableTableManager(
+      $_db,
+      $_db.sessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PlayersTable _playerIdTable(_$CourtQueueDatabase db) =>
+      db.players.createAlias('player_sessions__player_id__players__id');
+
+  $$PlayersTableProcessedTableManager get playerId {
+    final $_column = $_itemColumn<String>('player_id')!;
+
+    final manager = $$PlayersTableTableManager(
+      $_db,
+      $_db.players,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_playerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$MatchPlayersTable, List<MatchPlayer>>
+  _matchPlayersRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.matchPlayers,
+        aliasName: 'player_sessions__id__match_players__player_session_id',
+      );
+
+  $$MatchPlayersTableProcessedTableManager get matchPlayersRefs {
+    final manager = $$MatchPlayersTableTableManager($_db, $_db.matchPlayers)
+        .filter(
+          (f) => f.playerSessionId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(_matchPlayersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PlayerSessionsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
+  $$PlayerSessionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AttendanceStatus, AttendanceStatus, String>
+  get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get expectedArrivalAt => $composableBuilder(
+    column: $table.expectedArrivalAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expectedDepartureAt => $composableBuilder(
+    column: $table.expectedDepartureAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get actualArrivalAt => $composableBuilder(
+    column: $table.actualArrivalAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get actualDepartureAt => $composableBuilder(
+    column: $table.actualDepartureAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get waitingSince => $composableBuilder(
+    column: $table.waitingSince,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get everPresent => $composableBuilder(
+    column: $table.everPresent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get removedAt => $composableBuilder(
+    column: $table.removedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SessionsTableFilterComposer get sessionId {
+    final $$SessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlayersTableFilterComposer get playerId {
+    final $$PlayersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerId,
+      referencedTable: $db.players,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayersTableFilterComposer(
+            $db: $db,
+            $table: $db.players,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> matchPlayersRefs(
+    Expression<bool> Function($$MatchPlayersTableFilterComposer f) f,
+  ) {
+    final $$MatchPlayersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.matchPlayers,
+      getReferencedColumn: (t) => t.playerSessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MatchPlayersTableFilterComposer(
+            $db: $db,
+            $table: $db.matchPlayers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PlayerSessionsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
+  $$PlayerSessionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expectedArrivalAt => $composableBuilder(
+    column: $table.expectedArrivalAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expectedDepartureAt => $composableBuilder(
+    column: $table.expectedDepartureAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get actualArrivalAt => $composableBuilder(
+    column: $table.actualArrivalAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get actualDepartureAt => $composableBuilder(
+    column: $table.actualDepartureAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get waitingSince => $composableBuilder(
+    column: $table.waitingSince,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get everPresent => $composableBuilder(
+    column: $table.everPresent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get removedAt => $composableBuilder(
+    column: $table.removedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SessionsTableOrderingComposer get sessionId {
+    final $$SessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlayersTableOrderingComposer get playerId {
+    final $$PlayersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerId,
+      referencedTable: $db.players,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayersTableOrderingComposer(
+            $db: $db,
+            $table: $db.players,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PlayerSessionsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerSessionsTable> {
+  $$PlayerSessionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AttendanceStatus, String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get expectedArrivalAt => $composableBuilder(
+    column: $table.expectedArrivalAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get expectedDepartureAt => $composableBuilder(
+    column: $table.expectedDepartureAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get actualArrivalAt => $composableBuilder(
+    column: $table.actualArrivalAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get actualDepartureAt => $composableBuilder(
+    column: $table.actualDepartureAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get waitingSince => $composableBuilder(
+    column: $table.waitingSince,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get everPresent => $composableBuilder(
+    column: $table.everPresent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get removedAt =>
+      $composableBuilder(column: $table.removedAt, builder: (column) => column);
+
+  $$SessionsTableAnnotationComposer get sessionId {
+    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PlayersTableAnnotationComposer get playerId {
+    final $$PlayersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerId,
+      referencedTable: $db.players,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.players,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> matchPlayersRefs<T extends Object>(
+    Expression<T> Function($$MatchPlayersTableAnnotationComposer a) f,
+  ) {
+    final $$MatchPlayersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.matchPlayers,
+      getReferencedColumn: (t) => t.playerSessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MatchPlayersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.matchPlayers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PlayerSessionsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $PlayerSessionsTable,
+          PlayerSession,
+          $$PlayerSessionsTableFilterComposer,
+          $$PlayerSessionsTableOrderingComposer,
+          $$PlayerSessionsTableAnnotationComposer,
+          $$PlayerSessionsTableCreateCompanionBuilder,
+          $$PlayerSessionsTableUpdateCompanionBuilder,
+          (PlayerSession, $$PlayerSessionsTableReferences),
+          PlayerSession,
+          PrefetchHooks Function({
+            bool sessionId,
+            bool playerId,
+            bool matchPlayersRefs,
+          })
+        > {
+  $$PlayerSessionsTableTableManager(
+    _$CourtQueueDatabase db,
+    $PlayerSessionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlayerSessionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlayerSessionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlayerSessionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<String> playerId = const Value.absent(),
+                Value<AttendanceStatus> status = const Value.absent(),
+                Value<int?> expectedArrivalAt = const Value.absent(),
+                Value<int?> expectedDepartureAt = const Value.absent(),
+                Value<int?> actualArrivalAt = const Value.absent(),
+                Value<int?> actualDepartureAt = const Value.absent(),
+                Value<int?> waitingSince = const Value.absent(),
+                Value<bool> everPresent = const Value.absent(),
+                Value<int?> removedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerSessionsCompanion(
+                id: id,
+                sessionId: sessionId,
+                playerId: playerId,
+                status: status,
+                expectedArrivalAt: expectedArrivalAt,
+                expectedDepartureAt: expectedDepartureAt,
+                actualArrivalAt: actualArrivalAt,
+                actualDepartureAt: actualDepartureAt,
+                waitingSince: waitingSince,
+                everPresent: everPresent,
+                removedAt: removedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sessionId,
+                required String playerId,
+                required AttendanceStatus status,
+                Value<int?> expectedArrivalAt = const Value.absent(),
+                Value<int?> expectedDepartureAt = const Value.absent(),
+                Value<int?> actualArrivalAt = const Value.absent(),
+                Value<int?> actualDepartureAt = const Value.absent(),
+                Value<int?> waitingSince = const Value.absent(),
+                Value<bool> everPresent = const Value.absent(),
+                Value<int?> removedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerSessionsCompanion.insert(
+                id: id,
+                sessionId: sessionId,
+                playerId: playerId,
+                status: status,
+                expectedArrivalAt: expectedArrivalAt,
+                expectedDepartureAt: expectedDepartureAt,
+                actualArrivalAt: actualArrivalAt,
+                actualDepartureAt: actualDepartureAt,
+                waitingSince: waitingSince,
+                everPresent: everPresent,
+                removedAt: removedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PlayerSessionsTable, PlayerSession>(table),
+                  $$PlayerSessionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                sessionId = false,
+                playerId = false,
+                matchPlayersRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (matchPlayersRefs) db.matchPlayers,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (sessionId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.sessionId,
+                                    referencedTable:
+                                        $$PlayerSessionsTableReferences
+                                            ._sessionIdTable(db),
+                                    referencedColumn:
+                                        $$PlayerSessionsTableReferences
+                                            ._sessionIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (playerId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.playerId,
+                                    referencedTable:
+                                        $$PlayerSessionsTableReferences
+                                            ._playerIdTable(db),
+                                    referencedColumn:
+                                        $$PlayerSessionsTableReferences
+                                            ._playerIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (matchPlayersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PlayerSession,
+                          $PlayerSessionsTable,
+                          MatchPlayer,
+                          $MatchPlayersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PlayerSessionsTableReferences
+                              ._matchPlayersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PlayerSessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).matchPlayersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'player_session_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$PlayerSessionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $PlayerSessionsTable,
+      PlayerSession,
+      $$PlayerSessionsTableFilterComposer,
+      $$PlayerSessionsTableOrderingComposer,
+      $$PlayerSessionsTableAnnotationComposer,
+      $$PlayerSessionsTableCreateCompanionBuilder,
+      $$PlayerSessionsTableUpdateCompanionBuilder,
+      (PlayerSession, $$PlayerSessionsTableReferences),
+      PlayerSession,
+      PrefetchHooks Function({
+        bool sessionId,
+        bool playerId,
+        bool matchPlayersRefs,
+      })
+    >;
 typedef $$MatchPlayersTableCreateCompanionBuilder =
     MatchPlayersCompanion Function({
       required String matchId,
@@ -7189,26 +6666,624 @@ typedef $$MatchPlayersTableProcessedTableManager =
       MatchPlayer,
       PrefetchHooks Function({bool matchId, bool playerSessionId})
     >;
+typedef $$PlayerProfileCommandsTableCreateCompanionBuilder =
+    PlayerProfileCommandsCompanion Function({
+      required String cmdId,
+      Value<int> rowid,
+    });
+typedef $$PlayerProfileCommandsTableUpdateCompanionBuilder =
+    PlayerProfileCommandsCompanion Function({
+      Value<String> cmdId,
+      Value<int> rowid,
+    });
+
+class $$PlayerProfileCommandsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PlayerProfileCommandsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PlayerProfileCommandsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $PlayerProfileCommandsTable> {
+  $$PlayerProfileCommandsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+}
+
+class $$PlayerProfileCommandsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $PlayerProfileCommandsTable,
+          AppliedPlayerProfileCommand,
+          $$PlayerProfileCommandsTableFilterComposer,
+          $$PlayerProfileCommandsTableOrderingComposer,
+          $$PlayerProfileCommandsTableAnnotationComposer,
+          $$PlayerProfileCommandsTableCreateCompanionBuilder,
+          $$PlayerProfileCommandsTableUpdateCompanionBuilder,
+          (
+            AppliedPlayerProfileCommand,
+            BaseReferences<
+              _$CourtQueueDatabase,
+              $PlayerProfileCommandsTable,
+              AppliedPlayerProfileCommand
+            >,
+          ),
+          AppliedPlayerProfileCommand,
+          PrefetchHooks Function()
+        > {
+  $$PlayerProfileCommandsTableTableManager(
+    _$CourtQueueDatabase db,
+    $PlayerProfileCommandsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlayerProfileCommandsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PlayerProfileCommandsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PlayerProfileCommandsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerProfileCommandsCompanion(cmdId: cmdId, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                Value<int> rowid = const Value.absent(),
+              }) => PlayerProfileCommandsCompanion.insert(
+                cmdId: cmdId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PlayerProfileCommandsTable,
+                    AppliedPlayerProfileCommand
+                  >(table),
+                  BaseReferences<
+                    _$CourtQueueDatabase,
+                    $PlayerProfileCommandsTable,
+                    AppliedPlayerProfileCommand
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PlayerProfileCommandsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $PlayerProfileCommandsTable,
+      AppliedPlayerProfileCommand,
+      $$PlayerProfileCommandsTableFilterComposer,
+      $$PlayerProfileCommandsTableOrderingComposer,
+      $$PlayerProfileCommandsTableAnnotationComposer,
+      $$PlayerProfileCommandsTableCreateCompanionBuilder,
+      $$PlayerProfileCommandsTableUpdateCompanionBuilder,
+      (
+        AppliedPlayerProfileCommand,
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $PlayerProfileCommandsTable,
+          AppliedPlayerProfileCommand
+        >,
+      ),
+      AppliedPlayerProfileCommand,
+      PrefetchHooks Function()
+    >;
+typedef $$AppliedCommandsTableCreateCompanionBuilder =
+    AppliedCommandsCompanion Function({
+      required String cmdId,
+      Value<int> rowid,
+    });
+typedef $$AppliedCommandsTableUpdateCompanionBuilder =
+    AppliedCommandsCompanion Function({Value<String> cmdId, Value<int> rowid});
+
+class $$AppliedCommandsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AppliedCommandsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AppliedCommandsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+}
+
+class $$AppliedCommandsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand,
+          $$AppliedCommandsTableFilterComposer,
+          $$AppliedCommandsTableOrderingComposer,
+          $$AppliedCommandsTableAnnotationComposer,
+          $$AppliedCommandsTableCreateCompanionBuilder,
+          $$AppliedCommandsTableUpdateCompanionBuilder,
+          (
+            AppliedCommand,
+            BaseReferences<
+              _$CourtQueueDatabase,
+              $AppliedCommandsTable,
+              AppliedCommand
+            >,
+          ),
+          AppliedCommand,
+          PrefetchHooks Function()
+        > {
+  $$AppliedCommandsTableTableManager(
+    _$CourtQueueDatabase db,
+    $AppliedCommandsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppliedCommandsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppliedCommandsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppliedCommandsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion(cmdId: cmdId, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion.insert(cmdId: cmdId, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AppliedCommandsTable, AppliedCommand>(table),
+                  BaseReferences<
+                    _$CourtQueueDatabase,
+                    $AppliedCommandsTable,
+                    AppliedCommand
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AppliedCommandsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $AppliedCommandsTable,
+      AppliedCommand,
+      $$AppliedCommandsTableFilterComposer,
+      $$AppliedCommandsTableOrderingComposer,
+      $$AppliedCommandsTableAnnotationComposer,
+      $$AppliedCommandsTableCreateCompanionBuilder,
+      $$AppliedCommandsTableUpdateCompanionBuilder,
+      (
+        AppliedCommand,
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand
+        >,
+      ),
+      AppliedCommand,
+      PrefetchHooks Function()
+    >;
+typedef $$SessionEventsTableCreateCompanionBuilder =
+    SessionEventsCompanion Function({
+      required String cmdId,
+      required String sessionId,
+      required SessionCommandKind kind,
+      required int occurredAt,
+      Value<int> rowid,
+    });
+typedef $$SessionEventsTableUpdateCompanionBuilder =
+    SessionEventsCompanion Function({
+      Value<String> cmdId,
+      Value<String> sessionId,
+      Value<SessionCommandKind> kind,
+      Value<int> occurredAt,
+      Value<int> rowid,
+    });
+
+final class $$SessionEventsTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $SessionEventsTable,
+          SessionEvent
+        > {
+  $$SessionEventsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
+      db.sessions.createAlias('session_events__session_id__sessions__id');
+
+  $$SessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<String>('session_id')!;
+
+    final manager = $$SessionsTableTableManager(
+      $_db,
+      $_db.sessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SessionEventsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
+  $$SessionEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<SessionCommandKind, SessionCommandKind, String>
+  get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SessionsTableFilterComposer get sessionId {
+    final $$SessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionEventsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
+  $$SessionEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SessionsTableOrderingComposer get sessionId {
+    final $$SessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionEventsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $SessionEventsTable> {
+  $$SessionEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<SessionCommandKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  $$SessionsTableAnnotationComposer get sessionId {
+    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionEventsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $SessionEventsTable,
+          SessionEvent,
+          $$SessionEventsTableFilterComposer,
+          $$SessionEventsTableOrderingComposer,
+          $$SessionEventsTableAnnotationComposer,
+          $$SessionEventsTableCreateCompanionBuilder,
+          $$SessionEventsTableUpdateCompanionBuilder,
+          (SessionEvent, $$SessionEventsTableReferences),
+          SessionEvent,
+          PrefetchHooks Function({bool sessionId})
+        > {
+  $$SessionEventsTableTableManager(
+    _$CourtQueueDatabase db,
+    $SessionEventsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SessionEventsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SessionEventsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SessionEventsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<SessionCommandKind> kind = const Value.absent(),
+                Value<int> occurredAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SessionEventsCompanion(
+                cmdId: cmdId,
+                sessionId: sessionId,
+                kind: kind,
+                occurredAt: occurredAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                required String sessionId,
+                required SessionCommandKind kind,
+                required int occurredAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SessionEventsCompanion.insert(
+                cmdId: cmdId,
+                sessionId: sessionId,
+                kind: kind,
+                occurredAt: occurredAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SessionEventsTable, SessionEvent>(table),
+                  $$SessionEventsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({sessionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (sessionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.sessionId,
+                                referencedTable: $$SessionEventsTableReferences
+                                    ._sessionIdTable(db),
+                                referencedColumn: $$SessionEventsTableReferences
+                                    ._sessionIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SessionEventsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $SessionEventsTable,
+      SessionEvent,
+      $$SessionEventsTableFilterComposer,
+      $$SessionEventsTableOrderingComposer,
+      $$SessionEventsTableAnnotationComposer,
+      $$SessionEventsTableCreateCompanionBuilder,
+      $$SessionEventsTableUpdateCompanionBuilder,
+      (SessionEvent, $$SessionEventsTableReferences),
+      SessionEvent,
+      PrefetchHooks Function({bool sessionId})
+    >;
 
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
   $CourtQueueDatabaseManager(this._db);
-  $$PlayersTableTableManager get players =>
-      $$PlayersTableTableManager(_db, _db.players);
-  $$PlayerProfileCommandsTableTableManager get playerProfileCommands =>
-      $$PlayerProfileCommandsTableTableManager(_db, _db.playerProfileCommands);
-  $$AppliedCommandsTableTableManager get appliedCommands =>
-      $$AppliedCommandsTableTableManager(_db, _db.appliedCommands);
   $$SessionsTableTableManager get sessions =>
       $$SessionsTableTableManager(_db, _db.sessions);
-  $$PlayerSessionsTableTableManager get playerSessions =>
-      $$PlayerSessionsTableTableManager(_db, _db.playerSessions);
-  $$SessionEventsTableTableManager get sessionEvents =>
-      $$SessionEventsTableTableManager(_db, _db.sessionEvents);
   $$CourtsTableTableManager get courts =>
       $$CourtsTableTableManager(_db, _db.courts);
   $$MatchesTableTableManager get matches =>
       $$MatchesTableTableManager(_db, _db.matches);
+  $$PlayersTableTableManager get players =>
+      $$PlayersTableTableManager(_db, _db.players);
+  $$PlayerSessionsTableTableManager get playerSessions =>
+      $$PlayerSessionsTableTableManager(_db, _db.playerSessions);
   $$MatchPlayersTableTableManager get matchPlayers =>
       $$MatchPlayersTableTableManager(_db, _db.matchPlayers);
+  $$PlayerProfileCommandsTableTableManager get playerProfileCommands =>
+      $$PlayerProfileCommandsTableTableManager(_db, _db.playerProfileCommands);
+  $$AppliedCommandsTableTableManager get appliedCommands =>
+      $$AppliedCommandsTableTableManager(_db, _db.appliedCommands);
+  $$SessionEventsTableTableManager get sessionEvents =>
+      $$SessionEventsTableTableManager(_db, _db.sessionEvents);
 }

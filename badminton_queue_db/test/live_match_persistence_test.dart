@@ -3,14 +3,14 @@ import 'dart:io';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide matches;
 
-// The six unchanged v4 tables, without any v5 tables or indexes.
-class _Version4Database extends CourtQueueDatabase {
-  _Version4Database(super.executor);
+// The unchanged v4 and v5 tables, without the v6 guards.
+class _LegacyDatabase extends CourtQueueDatabase {
+  _LegacyDatabase(super.executor, this.schemaVersion);
 
   @override
-  int get schemaVersion => 4;
+  final int schemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -21,6 +21,13 @@ class _Version4Database extends CourtQueueDatabase {
       await migrator.createTable(sessions);
       await migrator.createTable(playerSessions);
       await migrator.createTable(sessionEvents);
+      if (schemaVersion == 5) {
+        await migrator.createTable(courts);
+        await migrator.createTable(matches);
+        await migrator.createTable(matchPlayers);
+        await migrator.createIndex(oneInProgressMatchPerCourt);
+        await migrator.createIndex(oneLockedAssignmentPerPlayerSession);
+      }
     },
     beforeOpen: super.migration.beforeOpen,
   );
@@ -67,14 +74,73 @@ void main() {
     );
   }
 
-  for (final migrate in [false, true]) {
-    test('live match storage survives reopening (migrate: $migrate)', () async {
+  test('a rejected v5 upgrade preserves the original assignments', () async {
+    final directory = await Directory.systemTemp.createTemp('live_matches_');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/courtqueue.sqlite');
+    final legacy = _LegacyDatabase(NativeDatabase(file), 5);
+    try {
+      await seedSession(legacy);
+      await SessionRepository(legacy).createSession(
+        cmdId: 'create-other-session',
+        sessionId: 'other-session',
+        details: details,
+        now: start,
+      );
+      await legacy
+          .into(legacy.matches)
+          .insert(
+            MatchesCompanion.insert(
+              id: 'other-session-match',
+              sessionId: 'other-session',
+              status: MatchStatus.suggested,
+              origin: MatchOrigin.auto,
+              expectedDurationSec: 900,
+            ),
+          );
+      await legacy
+          .into(legacy.matchPlayers)
+          .insert(
+            MatchPlayersCompanion.insert(
+              matchId: 'other-session-match',
+              playerSessionId: 'member',
+              team: MatchTeam.a,
+            ),
+          );
+    } finally {
+      await legacy.close();
+    }
+
+    final upgraded = CourtQueueDatabase(NativeDatabase(file));
+    try {
+      await expectLater(
+        upgraded.select(upgraded.matchPlayers).get(),
+        throwsStateError,
+      );
+    } finally {
+      await upgraded.close();
+    }
+
+    final reopened = _LegacyDatabase(NativeDatabase(file), 5);
+    addTearDown(reopened.close);
+    final assignment = await reopened.select(reopened.matchPlayers).getSingle();
+    expect(assignment.matchId, 'other-session-match');
+    expect(assignment.playerSessionId, 'member');
+    final version = await reopened
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 5);
+  });
+
+  for (final version in [0, 4, 5]) {
+    final source = version == 0 ? 'fresh' : 'upgraded from v$version';
+    test('live match persistence and assignment guards ($source)', () async {
       final directory = await Directory.systemTemp.createTemp('live_matches_');
       addTearDown(() => directory.delete(recursive: true));
       final file = File('${directory.path}/courtqueue.sqlite');
 
-      if (migrate) {
-        final legacy = _Version4Database(NativeDatabase(file));
+      if (version == 4) {
+        final legacy = _LegacyDatabase(NativeDatabase(file), 4);
         try {
           await seedSession(legacy);
         } finally {
@@ -82,9 +148,11 @@ void main() {
         }
       }
 
-      final db = CourtQueueDatabase(NativeDatabase(file));
+      final db = version == 5
+          ? _LegacyDatabase(NativeDatabase(file), 5)
+          : CourtQueueDatabase(NativeDatabase(file));
       try {
-        if (migrate) {
+        if (version == 4) {
           final players = PlayerRepository(db);
           final sessions = SessionRepository(db);
           await players.updatePlayer(
@@ -192,7 +260,7 @@ void main() {
 
       Future<int> insertMatch(
         String id,
-        String courtId,
+        String? courtId,
         MatchStatus status, {
         String sessionId = 'session',
       }) => reopened
@@ -217,6 +285,73 @@ void main() {
         sessionId: 'other-session',
         details: details,
         now: start,
+      );
+      await SessionRepository(reopened).addPlayer(
+        cmdId: 'add-other-member',
+        sessionId: 'other-session',
+        membershipId: 'other-member',
+        playerId: 'player',
+        now: start,
+      );
+      await insertMatch(
+        'other-session-match',
+        null,
+        MatchStatus.suggested,
+        sessionId: 'other-session',
+      );
+      await insertMatch('unassigned-court', null, MatchStatus.suggested);
+      final mismatch = throwsA(
+        containsSqlError('Match and player assignment must share a session'),
+      );
+      final assignments = reopened.into(reopened.matchPlayers);
+      final sameSessionAssignment = MatchPlayersCompanion.insert(
+        matchId: 'unassigned-court',
+        playerSessionId: 'member',
+        team: MatchTeam.a,
+      );
+      for (final locked in [false, true]) {
+        await expectLater(
+          assignments.insert(
+            sameSessionAssignment.copyWith(
+              playerSessionId: const Value('other-member'),
+              isLocked: Value(locked),
+            ),
+          ),
+          mismatch,
+        );
+      }
+      await assignments.insert(sameSessionAssignment);
+      for (final change in [
+        const MatchPlayersCompanion(matchId: Value('other-session-match')),
+        const MatchPlayersCompanion(playerSessionId: Value('other-member')),
+      ]) {
+        await expectLater(
+          (reopened.update(reopened.matchPlayers)
+                ..where((row) => row.matchId.equals('unassigned-court')))
+              .write(change),
+          mismatch,
+        );
+      }
+      await expectLater(
+        (reopened.update(reopened.matches)
+              ..where((row) => row.id.equals('unassigned-court')))
+            .write(const MatchesCompanion(sessionId: Value('other-session'))),
+        mismatch,
+      );
+      await expectLater(
+        (reopened.update(
+          reopened.playerSessions,
+        )..where((row) => row.id.equals('member'))).write(
+          const PlayerSessionsCompanion(sessionId: Value('other-session')),
+        ),
+        mismatch,
+      );
+      expect(
+        await (reopened.select(reopened.matchPlayers)
+              ..where((row) => row.matchId.equals('unassigned-court')))
+            .getSingle()
+            .then((row) => row.playerSessionId),
+        'member',
       );
       await expectLater(
         insertMatch(
