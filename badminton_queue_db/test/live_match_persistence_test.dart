@@ -130,6 +130,10 @@ void main() {
         .customSelect('PRAGMA user_version')
         .getSingle();
     expect(version.read<int>('user_version'), 5);
+    final triggers = await reopened
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+        .get();
+    expect(triggers, isEmpty);
   });
 
   for (final version in [0, 4, 5]) {
@@ -344,6 +348,30 @@ void main() {
         )..where((row) => row.id.equals('member'))).write(
           const PlayerSessionsCompanion(sessionId: Value('other-session')),
         ),
+        mismatch,
+      );
+      final assignedMatch = await (reopened.select(
+        reopened.matches,
+      )..where((row) => row.id.equals('unassigned-court'))).getSingle();
+      await expectLater(
+        reopened
+            .into(reopened.matches)
+            .insert(
+              assignedMatch.copyWith(sessionId: 'other-session'),
+              mode: InsertMode.insertOrReplace,
+            ),
+        mismatch,
+      );
+      final member = await (reopened.select(
+        reopened.playerSessions,
+      )..where((row) => row.id.equals('member'))).getSingle();
+      await expectLater(
+        reopened
+            .into(reopened.playerSessions)
+            .insert(
+              member.copyWith(sessionId: 'other-session'),
+              mode: InsertMode.insertOrReplace,
+            ),
         mismatch,
       );
       expect(
