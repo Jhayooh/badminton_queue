@@ -1,0 +1,68 @@
+import '../badminton_queue_db.dart';
+
+CREATE TRIGGER match_players_same_session_insert
+BEFORE INSERT ON match_players
+WHEN EXISTS (
+  SELECT 1 FROM matches AS m, player_sessions AS p
+  WHERE m.id = NEW.match_id AND p.id = NEW.player_session_id
+    AND m.session_id <> p.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
+
+CREATE TRIGGER match_players_same_session_update
+BEFORE UPDATE ON match_players
+WHEN EXISTS (
+  SELECT 1 FROM matches AS m, player_sessions AS p
+  WHERE m.id = NEW.match_id AND p.id = NEW.player_session_id
+    AND m.session_id <> p.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
+
+-- INSERT also covers replacing an existing parent with INSERT OR REPLACE.
+CREATE TRIGGER matches_same_session_insert
+BEFORE INSERT ON matches
+WHEN EXISTS (
+  SELECT 1 FROM match_players AS a
+  JOIN player_sessions AS p ON p.id = a.player_session_id
+  WHERE a.match_id = NEW.id AND NEW.session_id <> p.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
+
+CREATE TRIGGER matches_same_session_update
+BEFORE UPDATE OF id, session_id ON matches
+WHEN EXISTS (
+  SELECT 1 FROM match_players AS a
+  JOIN player_sessions AS p ON p.id = a.player_session_id
+  WHERE a.match_id = NEW.id AND NEW.session_id <> p.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
+
+CREATE TRIGGER player_sessions_same_session_insert
+BEFORE INSERT ON player_sessions
+WHEN EXISTS (
+  SELECT 1 FROM match_players AS a
+  JOIN matches AS m ON m.id = a.match_id
+  WHERE a.player_session_id = NEW.id AND m.session_id <> NEW.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
+
+CREATE TRIGGER player_sessions_same_session_update
+BEFORE UPDATE OF id, session_id ON player_sessions
+WHEN EXISTS (
+  SELECT 1 FROM match_players AS a
+  JOIN matches AS m ON m.id = a.match_id
+  WHERE a.player_session_id = NEW.id AND m.session_id <> NEW.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Match and player assignment must share a session');
+END;
