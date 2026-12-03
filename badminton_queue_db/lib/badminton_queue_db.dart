@@ -1,8 +1,11 @@
+import 'package:badminton_queue/badminton_queue.dart'
+    show MatchOrigin, MatchStatus;
 import 'package:drift/drift.dart';
 
 import 'src/session_types.dart';
 
-export 'package:badminton_queue/badminton_queue.dart' show SessionState;
+export 'package:badminton_queue/badminton_queue.dart'
+    show MatchOrigin, MatchStatus, SessionState;
 
 export 'src/player_repository.dart';
 export 'src/session_repository.dart';
@@ -95,6 +98,92 @@ class SessionEvents extends Table {
   Set<Column<Object>> get primaryKey => {cmdId};
 }
 
+@DataClassName('CourtRow')
+class Courts extends Table {
+  TextColumn get id => text()();
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  IntColumn get number => integer()();
+  BoolColumn get isOperational => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {sessionId, id},
+  ];
+}
+
+class MatchStatusConverter extends TypeConverter<MatchStatus, String> {
+  const MatchStatusConverter();
+
+  @override
+  MatchStatus fromSql(String fromDb) => fromDb == 'in_progress'
+      ? MatchStatus.inProgress
+      : MatchStatus.values.byName(fromDb);
+
+  @override
+  String toSql(MatchStatus value) =>
+      value == MatchStatus.inProgress ? 'in_progress' : value.name;
+}
+
+@DataClassName('MatchRow')
+@TableIndex.sql('''
+CREATE UNIQUE INDEX one_in_progress_match_per_court ON matches (court_id)
+WHERE status = 'in_progress'
+''')
+class Matches extends Table {
+  TextColumn get id => text()();
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  TextColumn get courtId => text().nullable()();
+  TextColumn get status => text().map(const MatchStatusConverter())();
+  TextColumn get origin => textEnum<MatchOrigin>()();
+  IntColumn get queuePosition => integer().withDefault(const Constant(0))();
+  IntColumn get expectedDurationSec => integer()();
+  IntColumn get actualStartAt => integer().nullable()();
+  IntColumn get actualEndAt => integer().nullable()();
+  IntColumn get pausedAt => integer().nullable()();
+  IntColumn get pausedTotalMs => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => [
+    'FOREIGN KEY (session_id, court_id) REFERENCES courts (session_id, id)',
+    "CHECK (status IN ('suggested', 'confirmed', 'ready', 'in_progress', "
+        "'completed', 'cancelled'))",
+    "CHECK (status <> 'in_progress' OR "
+        '(court_id IS NOT NULL AND actual_start_at IS NOT NULL))',
+    "CHECK (origin IN ('auto', 'confirmed', 'manual'))",
+    'CHECK (queue_position >= 0 AND expected_duration_sec > 0)',
+    'CHECK (paused_total_ms >= 0)',
+    'CHECK (actual_end_at IS NULL OR '
+        '(actual_start_at IS NOT NULL AND actual_end_at >= actual_start_at))',
+    'CHECK (paused_at IS NULL OR (actual_start_at IS NOT NULL AND '
+        'paused_at >= actual_start_at AND actual_end_at IS NULL))',
+  ];
+}
+
+enum MatchTeam { a, b }
+
+@TableIndex.sql('''
+CREATE UNIQUE INDEX one_locked_assignment_per_player_session
+ON match_players (player_session_id) WHERE is_locked = 1
+''')
+class MatchPlayers extends Table {
+  TextColumn get matchId => text().references(Matches, #id)();
+  TextColumn get playerSessionId => text().references(PlayerSessions, #id)();
+  TextColumn get team => textEnum<MatchTeam>()();
+  BoolColumn get isLocked => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {matchId, playerSessionId};
+
+  @override
+  List<String> get customConstraints => ["CHECK (team IN ('a', 'b'))"];
+}
+
 @DriftDatabase(
   tables: [
     Players,
@@ -103,13 +192,16 @@ class SessionEvents extends Table {
     Sessions,
     PlayerSessions,
     SessionEvents,
+    Courts,
+    Matches,
+    MatchPlayers,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -135,6 +227,13 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
           'update',
           'UPDATE OF actual_start_at, actual_end_at',
         );
+      }
+      if (from < 5) {
+        await migrator.createTable(courts);
+        await migrator.createTable(matches);
+        await migrator.createTable(matchPlayers);
+        await migrator.createIndex(oneInProgressMatchPerCourt);
+        await migrator.createIndex(oneLockedAssignmentPerPlayerSession);
       }
     }),
     beforeOpen: (_) async {
