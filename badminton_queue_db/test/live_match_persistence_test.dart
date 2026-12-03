@@ -212,6 +212,33 @@ void main() {
         insertMatch('second-active', 'court', MatchStatus.inProgress),
         throwsA(containsSqlError('UNIQUE constraint failed: matches.court_id')),
       );
+      await reopened
+          .into(reopened.courts)
+          .insert(
+            CourtsCompanion.insert(
+              id: 'court-two',
+              sessionId: 'session',
+              number: 2,
+            ),
+          );
+      await insertMatch('other-active', 'court-two', MatchStatus.inProgress);
+      await expectLater(
+        reopened
+            .into(reopened.matchPlayers)
+            .insert(
+              MatchPlayersCompanion.insert(
+                matchId: 'other-active',
+                playerSessionId: 'member',
+                team: MatchTeam.b,
+                isLocked: const Value(true),
+              ),
+            ),
+        throwsA(
+          containsSqlError(
+            'UNIQUE constraint failed: match_players.player_session_id',
+          ),
+        ),
+      );
       await insertMatch('suggested', 'court', MatchStatus.suggested);
       await reopened
           .into(reopened.matchPlayers)
