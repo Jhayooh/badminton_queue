@@ -1,17 +1,9 @@
-# badminton_queue
+# CourtQueue
 
-A new Flutter project.
+CourtQueue is an offline-first organizer for recreational badminton doubles. The repository contains three packages:
 
-## Getting Started
+- The root package is the pure-Dart scheduling and billing engine.
+- [badminton_queue_db/](badminton_queue_db/) is the Drift persistence package.
+- [app/](app/) is the Flutter app and contains its platform runners.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Run each package's checks from its own directory. Use `dart analyze` and `dart test` in the root and database packages. Use `flutter analyze` and `flutter test` in `app/`. See the [app README](app/README.md) for launch instructions.
