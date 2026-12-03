@@ -5,7 +5,7 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:test/test.dart' hide matches;
 
-// The unchanged v4 and v5 tables, without the v6 guards.
+// The live schema before completion columns and history were added.
 class _LegacyDatabase extends CourtQueueDatabase {
   _LegacyDatabase(super.executor, this.schemaVersion);
 
@@ -20,13 +20,31 @@ class _LegacyDatabase extends CourtQueueDatabase {
       await migrator.createTable(appliedCommands);
       await migrator.createTable(sessions);
       await migrator.createTable(playerSessions);
-      await migrator.createTable(sessionEvents);
-      if (schemaVersion == 5) {
+      await customStatement('''
+        CREATE TABLE session_events (
+          cmd_id TEXT NOT NULL PRIMARY KEY,
+          session_id TEXT NOT NULL REFERENCES sessions (id),
+          kind TEXT NOT NULL,
+          occurred_at INTEGER NOT NULL
+        )
+      ''');
+      if (schemaVersion >= 5) {
         await migrator.createTable(courts);
         await migrator.createTable(matches);
+        await customStatement(
+          'ALTER TABLE matches DROP COLUMN played_duration_ms',
+        );
         await migrator.createTable(matchPlayers);
         await migrator.createIndex(oneInProgressMatchPerCourt);
         await migrator.createIndex(oneLockedAssignmentPerPlayerSession);
+      }
+      if (schemaVersion >= 6) {
+        await migrator.createTrigger(matchPlayersSameSessionInsert);
+        await migrator.createTrigger(matchPlayersSameSessionUpdate);
+        await migrator.createTrigger(matchesSameSessionInsert);
+        await migrator.createTrigger(matchesSameSessionUpdate);
+        await migrator.createTrigger(playerSessionsSameSessionInsert);
+        await migrator.createTrigger(playerSessionsSameSessionUpdate);
       }
     },
     beforeOpen: super.migration.beforeOpen,
@@ -136,7 +154,7 @@ void main() {
     expect(triggers, isEmpty);
   });
 
-  for (final version in [0, 4, 5]) {
+  for (final version in [0, 4, 5, 6]) {
     final source = version == 0 ? 'fresh' : 'upgraded from v$version';
     test('live match persistence and assignment guards ($source)', () async {
       final directory = await Directory.systemTemp.createTemp('live_matches_');
@@ -152,8 +170,8 @@ void main() {
         }
       }
 
-      final db = version == 5
-          ? _LegacyDatabase(NativeDatabase(file), 5)
+      final db = version >= 5
+          ? _LegacyDatabase(NativeDatabase(file), version)
           : CourtQueueDatabase(NativeDatabase(file));
       try {
         if (version == 4) {
@@ -237,6 +255,20 @@ void main() {
 
       final reopened = CourtQueueDatabase(NativeDatabase(file));
       addTearDown(reopened.close);
+      expect(await reopened.select(reopened.playerGameHistory).get(), isEmpty);
+      await SessionRepository(
+        reopened,
+      ).deleteSession(cmdId: 'set-present', sessionId: 'session', now: start);
+      expect((await reopened.select(reopened.sessions).getSingle()).version, 3);
+      expect(
+        await reopened.select(reopened.appliedCommands).get(),
+        hasLength(4),
+      );
+      final originalEvents = await reopened
+          .select(reopened.sessionEvents)
+          .get();
+      expect(originalEvents, hasLength(3));
+      expect(originalEvents.map((row) => row.matchId), everyElement(isNull));
       final court = await reopened.select(reopened.courts).getSingle();
       expect(court.number, 1);
       expect(court.isOperational, isTrue);
@@ -248,6 +280,7 @@ void main() {
       expect(active.expectedDurationSec, 900);
       expect(active.actualStartAt, startMs);
       expect(active.actualEndAt, isNull);
+      expect(active.playedDurationMs, isNull);
       expect(active.pausedAt, startMs + 60000);
       expect(active.pausedTotalMs, 5000);
       expect(
@@ -458,6 +491,62 @@ void main() {
           ),
         ),
       );
+      if (version == 6) {
+        await reopened.transaction(() async {
+          for (var i = 1; i <= 3; i++) {
+            await reopened
+                .into(reopened.players)
+                .insert(
+                  PlayersCompanion.insert(
+                    id: 'player-$i',
+                    name: 'Player $i',
+                    skillLevel: 3,
+                  ),
+                );
+            await reopened
+                .into(reopened.playerSessions)
+                .insert(
+                  PlayerSessionsCompanion.insert(
+                    id: 'member-$i',
+                    sessionId: 'session',
+                    playerId: 'player-$i',
+                    status: AttendanceStatus.playing,
+                  ),
+                );
+            await assignments.insert(
+              MatchPlayersCompanion.insert(
+                matchId: active.id,
+                playerSessionId: 'member-$i',
+                team: i == 1 ? MatchTeam.a : MatchTeam.b,
+                isLocked: const Value(true),
+              ),
+            );
+          }
+        });
+        final repository = SessionRepository(reopened);
+        final end = start.add(const Duration(minutes: 2));
+        await repository.completeMatch(
+          cmdId: 'complete-upgraded-match',
+          sessionId: 'session',
+          matchId: active.id,
+          now: end,
+        );
+        final completed = await (reopened.select(
+          reopened.matches,
+        )..where((row) => row.id.equals(active.id))).getSingle();
+        expect(completed.status, MatchStatus.completed);
+        expect(completed.playedDurationMs, 55000);
+        expect(completed.pausedTotalMs, 65000);
+        expect(
+          await reopened.select(reopened.playerGameHistory).get(),
+          hasLength(4),
+        );
+        final event =
+            await (reopened.select(reopened.sessionEvents)
+                  ..where((row) => row.cmdId.equals('complete-upgraded-match')))
+                .getSingle();
+        expect(event.matchId, active.id);
+      }
     });
   }
 }

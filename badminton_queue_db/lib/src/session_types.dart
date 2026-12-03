@@ -25,6 +25,7 @@ enum SessionCommandKind {
   setPlayerStatus,
   removePlayer,
   startMatch,
+  completeMatch,
 }
 
 class SessionDetails {

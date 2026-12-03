@@ -93,6 +93,7 @@ class SessionEvents extends Table {
   TextColumn get sessionId => text().references(Sessions, #id)();
   TextColumn get kind => textEnum<SessionCommandKind>()();
   IntColumn get occurredAt => integer()();
+  TextColumn get matchId => text().nullable().references(Matches, #id)();
 
   @override
   Set<Column<Object>> get primaryKey => {cmdId};
@@ -144,6 +145,9 @@ class Matches extends Table {
   IntColumn get actualEndAt => integer().nullable()();
   IntColumn get pausedAt => integer().nullable()();
   IntColumn get pausedTotalMs => integer().withDefault(const Constant(0))();
+  IntColumn get playedDurationMs => integer().nullable().customConstraint(
+    'CHECK (played_duration_ms >= 0)',
+  )();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -184,6 +188,18 @@ class MatchPlayers extends Table {
   List<String> get customConstraints => ["CHECK (team IN ('a', 'b'))"];
 }
 
+class PlayerGameHistory extends Table {
+  TextColumn get matchId => text().references(Matches, #id)();
+  TextColumn get playerSessionId => text().references(PlayerSessions, #id)();
+  TextColumn get team => textEnum<MatchTeam>()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {matchId, playerSessionId};
+
+  @override
+  List<String> get customConstraints => ["CHECK (team IN ('a', 'b'))"];
+}
+
 @DriftDatabase(
   include: {'src/match_assignment_guards.drift'},
   tables: [
@@ -196,13 +212,14 @@ class MatchPlayers extends Table {
     Courts,
     Matches,
     MatchPlayers,
+    PlayerGameHistory,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -259,6 +276,15 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.createTrigger(matchesSameSessionUpdate);
         await migrator.createTrigger(playerSessionsSameSessionInsert);
         await migrator.createTrigger(playerSessionsSameSessionUpdate);
+      }
+      if (from < 7) {
+        if (from >= 3) {
+          await migrator.addColumn(sessionEvents, sessionEvents.matchId);
+        }
+        if (from >= 5) {
+          await migrator.addColumn(matches, matches.playedDurationMs);
+        }
+        await migrator.createTable(playerGameHistory);
       }
     }),
     beforeOpen: (_) async {
