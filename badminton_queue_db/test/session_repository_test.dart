@@ -164,8 +164,24 @@ void main() {
         );
 
     await expectLater(addCourt('retry', 'session', 0), throwsArgumentError);
+    await expectLater(addCourt('retry', 'session', -1), throwsArgumentError);
     await expectLater(addCourt('missing', 'missing', 1), throwsStateError);
     await expectLater(addCourt('ended', 'ended', 1), throwsStateError);
+    await db.customStatement('''
+      CREATE TRIGGER reject_court_event BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'addCourt'
+      BEGIN SELECT RAISE(ABORT, 'test court event failure'); END
+    ''');
+    await expectLater(
+      addCourt('retry', 'session', 2),
+      throwsA(isA<SqliteException>()),
+    );
+    expect(await db.select(db.courts).get(), isEmpty);
+    expect(
+      (await sessions.watchSession('session').first)!.version,
+      initialSession.version,
+    );
+    await db.customStatement('DROP TRIGGER reject_court_event');
     await addCourt('retry', 'session', 2);
     await addCourt('retry', 'missing', 0);
     await addCourt('create', 'session', 3);
