@@ -5,6 +5,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
 import 'package:court_queue/features/matches/domain/match_completion.dart';
+import 'package:court_queue/features/matches/domain/match_start.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
 import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
@@ -16,6 +17,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _start = DateTime.utc(2026, 12, 4);
+
+class _GatedStartRepository extends SessionRepository {
+  _GatedStartRepository(super.database);
+
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> startMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) async {
+    calls++;
+    if (!entered.isCompleted) entered.complete();
+    await release.future;
+    await super.startMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      now: now,
+    );
+  }
+}
 
 class _GatedCompletionRepository extends SessionRepository {
   _GatedCompletionRepository(super.database);
@@ -130,6 +157,178 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final failure in ['none', 'write', 'occupied court']) {
+    testWidgets('starts a confirmed match with initial failure: $failure', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final db = CourtQueueDatabase(NativeDatabase.memory());
+        final repository = _GatedStartRepository(db);
+        final commandTime = _start.add(const Duration(minutes: 2));
+        var now = commandTime;
+        final container = ProviderContainer(
+          overrides: [
+            sessionRepositoryProvider.overrideWith((ref) => repository),
+            liveMatchClockProvider.overrideWithValue(() => now.toLocal()),
+          ],
+        );
+        try {
+          await _seed(db);
+          final occupied = failure == 'occupied court';
+          Future<void> freeCourt() => repository.completeMatch(
+            cmdId: 'free-court',
+            sessionId: 'session',
+            matchId: 'match-1',
+            now: commandTime,
+          );
+          final court = occupied ? 'court-1' : 'court-3';
+          if (!occupied) {
+            await repository.addCourt(
+              cmdId: 'add-court',
+              sessionId: 'session',
+              courtId: court,
+              number: 3,
+              now: commandTime,
+            );
+          }
+          const names = ['Ari', 'Bo', 'Cam', 'Dev', 'Eli'];
+          await db.batch((batch) {
+            for (final name in names) {
+              batch.insert(
+                db.players,
+                PlayersCompanion.insert(id: name, name: name, skillLevel: 2),
+              );
+              batch.insert(
+                db.playerSessions,
+                PlayerSessionsCompanion.insert(
+                  id: name,
+                  playerId: name,
+                  sessionId: 'session',
+                  status: AttendanceStatus.waiting,
+                ),
+              );
+            }
+          });
+          await repository.confirmManualMatch(
+            cmdId: 'confirm',
+            sessionId: 'session',
+            matchId: 'to-start',
+            courtId: court,
+            teamA: names.sublist(0, 2),
+            teamB: names.sublist(2, 4),
+            now: commandTime,
+          );
+          if (failure == 'write') {
+            await db.customStatement("""
+              CREATE TRIGGER reject_start BEFORE INSERT ON session_events
+              WHEN NEW.kind = 'startMatch'
+              BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+            """);
+          }
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: const MaterialApp(
+                home: LiveMatchesScreen(sessionId: 'session'),
+              ),
+            ),
+          );
+          await container.read(sessionStateProvider('session').future);
+          await tester.pumpAndSettle();
+          final queue = container.listen(
+            waitingQueueProvider('session'),
+            (_, _) {},
+          );
+          List<String> waiting() =>
+              queue.read().requireValue!.map((player) => player.name).toList();
+          final row = find.byKey(const ValueKey('to-start'));
+          Finder within(String text) =>
+              find.descendant(of: row, matching: find.text(text));
+          Future<MatchRow> persisted() => (db.select(
+            db.matches,
+          )..where((row) => row.id.equals('to-start'))).getSingle();
+          Future<void> awaitText(String label) async {
+            final deadline = DateTime.now().add(const Duration(seconds: 5));
+            do {
+              await tester.pumpAndSettle();
+              if (within(label).evaluate().isNotEmpty) return;
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            } while (DateTime.now().isBefore(deadline));
+            expect(within(label), findsOneWidget);
+          }
+
+          expect(waiting(), names);
+          await tester.ensureVisible(within('Start match'));
+          await tester.tap(within('Start match'));
+          await repository.entered.future.timeout(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<TextButton>(
+                  find.ancestor(
+                    of: within('Starting…'),
+                    matching: find.byType(TextButton),
+                  ),
+                )
+                .onPressed,
+            isNull,
+          );
+          await container
+              .read(matchStartProvider.notifier)
+              .start('session', 'to-start');
+          expect(repository.calls, 1);
+          expect(within('Confirmed'), findsOneWidget);
+          expect((await persisted()).actualStartAt, isNull);
+          expect(waiting(), names);
+          repository.release.complete();
+
+          if (failure != 'none') {
+            await awaitText('Retry start');
+            expect(within('Could not start match.'), findsOneWidget);
+            expect(within('Confirmed'), findsOneWidget);
+            expect((await persisted()).actualStartAt, isNull);
+            expect(waiting(), names);
+            if (occupied) {
+              await freeCourt();
+            } else {
+              await db.customStatement('DROP TRIGGER reject_start');
+            }
+            now = now.add(const Duration(seconds: 20));
+            await tester.tap(within('Retry start'));
+          }
+
+          await awaitText('00:00 elapsed');
+          expect(within('Confirmed'), findsNothing);
+          expect(within('Ari & Bo vs Cam & Dev'), findsOneWidget);
+          expect(within(occupied ? 'Court 1' : 'Court 3'), findsOneWidget);
+          expect(waiting().where(names.take(4).contains), isEmpty);
+          expect(waiting(), contains('Eli'));
+          final match = await persisted();
+          expect(match.status, MatchStatus.inProgress);
+          expect(match.courtId, court);
+          expect(match.actualStartAt, now.millisecondsSinceEpoch);
+          // Move the clock farther than one sampling tick. The timer must use
+          // the committed timestamp even when the clock jumps after start.
+          now = now.add(const Duration(seconds: 17));
+          await awaitText('00:17 elapsed');
+          final events = await db.select(db.sessionEvents).get();
+          expect(
+            events.where(
+              (event) => event.kind == SessionCommandKind.startMatch,
+            ),
+            hasLength(1),
+          );
+          expect(repository.calls, failure == 'none' ? 1 : 2);
+        } finally {
+          if (!repository.release.isCompleted) repository.release.complete();
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await db.close();
+        }
+      });
+    });
+  }
 
   testWidgets('pending completion blocks only the selected match', (
     tester,
