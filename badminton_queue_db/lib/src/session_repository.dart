@@ -21,13 +21,30 @@ class SessionRepository {
   Stream<Session?> watchSession(String sessionId) =>
       _session(sessionId).watchSingleOrNull();
 
-  /// Watches one consistent snapshot across session, attendance and profiles.
-  /// Missing and soft-deleted sessions emit null. Roster order is by membership
-  /// ID, which is also the engine's player identity within the session.
-  ///
-  /// This projection supplies the roster. Courts, matches and game history
-  /// still use the engine's empty and zero defaults.
+  /// Watches persisted roster, courts and matches for a single session.
+  /// Missing and soft-deleted sessions emit null.
   Stream<SessionState?> watchSessionState(String sessionId) {
+    // Drift invalidates the stream on committed writes to any source table.
+    // Read the projections in one transaction to avoid multiplying roster
+    // rows by match assignments while keeping all reads on the same snapshot.
+    return _db
+        .customSelect(
+          'SELECT id FROM sessions WHERE id = ? AND deleted_at IS NULL',
+          variables: [Variable.withString(sessionId)],
+          readsFrom: {
+            _db.sessions,
+            _db.playerSessions,
+            _db.players,
+            _db.courts,
+            _db.matches,
+            _db.matchPlayers,
+          },
+        )
+        .watch()
+        .asyncMap((_) => _db.transaction(() => _readSessionState(sessionId)));
+  }
+
+  Future<SessionState?> _readSessionState(String sessionId) async {
     final sessions = _db.sessions;
     final members = _db.playerSessions;
     final players = _db.players;
@@ -39,21 +56,85 @@ class SessionRepository {
       leftOuterJoin(players, players.id.equalsExp(members.playerId)),
     ])..orderBy([OrderingTerm.asc(members.id)]);
 
-    return query.watch().map((rows) {
-      if (rows.isEmpty) return null;
-      final session = rows.first.readTable(sessions);
-      return SessionState(
-        players: List.unmodifiable([
-          for (final row in rows)
-            if (row.readTableOrNull(members) case final member?)
-              _mapPlayer(member, row.readTable(players)),
-        ]),
-        courts: const [],
-        defaultMatchDuration: Duration(
-          minutes: session.defaultMatchDurationMinutes,
+    final rows = await query.get();
+    if (rows.isEmpty) return null;
+
+    final courts =
+        await (_db.select(_db.courts)
+              ..where((row) => row.sessionId.equals(sessionId))
+              ..orderBy([
+                (row) => OrderingTerm.asc(row.number),
+                (row) => OrderingTerm.asc(row.id),
+              ]))
+            .get();
+    return SessionState(
+      players: List.unmodifiable([
+        for (final row in rows)
+          if (row.readTableOrNull(members) case final member?)
+            _mapPlayer(member, row.readTable(players)),
+      ]),
+      courts: List.unmodifiable([
+        for (final court in courts)
+          Court(
+            id: court.id,
+            number: court.number,
+            isOperational: court.isOperational,
+          ),
+      ]),
+      matches: await _readMatches(sessionId),
+      defaultMatchDuration: Duration(
+        minutes: rows.first.readTable(sessions).defaultMatchDurationMinutes,
+      ),
+    );
+  }
+
+  Future<List<Match>> _readMatches(String sessionId) async {
+    final matches = _db.matches;
+    final assignments = _db.matchPlayers;
+    final query =
+        (_db.select(
+            matches,
+          )..where((row) => row.sessionId.equals(sessionId))).join([
+            leftOuterJoin(
+              assignments,
+              assignments.matchId.equalsExp(matches.id),
+            ),
+          ])
+          ..orderBy([
+            OrderingTerm.asc(matches.courtId),
+            OrderingTerm.asc(matches.queuePosition),
+            OrderingTerm.asc(matches.id),
+            OrderingTerm.asc(assignments.playerSessionId),
+          ]);
+    final byMatch = <MatchRow, List<MatchPlayer>>{};
+    for (final row in await query.get()) {
+      final teamMembers = byMatch.putIfAbsent(row.readTable(matches), () => []);
+      if (row.readTableOrNull(assignments) case final assignment?) {
+        teamMembers.add(assignment);
+      }
+    }
+    return List.unmodifiable([
+      for (final MapEntry(key: match, value: members) in byMatch.entries)
+        Match(
+          id: match.id,
+          teamA: List.unmodifiable([
+            for (final member in members)
+              if (member.team == MatchTeam.a) member.playerSessionId,
+          ]),
+          teamB: List.unmodifiable([
+            for (final member in members)
+              if (member.team == MatchTeam.b) member.playerSessionId,
+          ]),
+          status: match.status,
+          origin: match.origin,
+          courtId: match.courtId,
+          queuePosition: match.queuePosition,
+          actualStart: _utcTime(match.actualStartAt),
+          pausedAt: _utcTime(match.pausedAt),
+          pausedTotalMs: match.pausedTotalMs,
+          expectedDurationSec: match.expectedDurationSec,
         ),
-      );
-    });
+    ]);
   }
 
   PlayerInfo _mapPlayer(PlayerSession member, Player player) => PlayerInfo(
