@@ -341,6 +341,56 @@ void main() {
       },
     );
 
+    test(
+      'queues on a busy court and starts after the court is freed',
+      () async {
+        await seedMatch('live', players: [4, 5, 6, 7]);
+        await start('live');
+        final roster = await db.select(db.playerSessions).get();
+        await confirm();
+        expect(await db.select(db.playerSessions).get(), roster);
+
+        final beforeFailedStart = await snapshot();
+        await expectLater(
+          start('manual'),
+          throwsA(
+            containsSqlError('UNIQUE constraint failed: matches.court_id'),
+          ),
+        );
+        expect(await snapshot(), beforeFailedStart);
+
+        final handover = now.add(const Duration(minutes: 10));
+        await repository.completeMatch(
+          cmdId: 'complete-live',
+          sessionId: 'session',
+          matchId: 'live',
+          now: handover,
+        );
+        await start('manual', at: handover);
+        final match = await (db.select(
+          db.matches,
+        )..where((row) => row.id.equals('manual'))).getSingle();
+        expect(match.status, MatchStatus.inProgress);
+        expect(match.actualStartAt, handover.millisecondsSinceEpoch);
+        final members =
+            await (db.select(db.playerSessions)..where(
+                  (row) => row.id.isIn([
+                    'member-0',
+                    'member-1',
+                    'member-2',
+                    'member-3',
+                  ]),
+                ))
+                .get();
+        expect(
+          members.map((row) => row.status),
+          everyElement(AttendanceStatus.playing),
+        );
+        expect(members.map((row) => row.waitingSince), everyElement(isNull));
+        expect(members.map((row) => row.everPresent), everyElement(isTrue));
+      },
+    );
+
     test('concurrent replay of one command applies it once', () async {
       await Future.wait([confirm(), confirm()]);
 
