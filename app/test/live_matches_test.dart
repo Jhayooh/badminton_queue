@@ -102,6 +102,8 @@ Future<void> _seed(CourtQueueDatabase db) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('elapsed, pause and overtime recover from the SQLite file', () async {
     final directory = await Directory.systemTemp.createTemp('live-matches-');
     addTearDown(() => directory.delete(recursive: true));
@@ -172,7 +174,7 @@ void main() {
     }
   });
 
-  testWidgets('samples the clock only while the live route is visible', (
+  testWidgets('samples only when the live route and app are visible', (
     tester,
   ) async {
     final state = await tester.runAsync(() async {
@@ -189,6 +191,19 @@ void main() {
     var now = _start.add(const Duration(seconds: 64));
     var clockReads = 0;
     final navigatorKey = GlobalKey<NavigatorState>();
+    final setLifecycle = tester.binding.handleAppLifecycleStateChanged;
+    void backgroundApp() {
+      setLifecycle(AppLifecycleState.inactive);
+      setLifecycle(AppLifecycleState.hidden);
+      setLifecycle(AppLifecycleState.paused);
+    }
+
+    void foregroundApp() {
+      setLifecycle(AppLifecycleState.hidden);
+      setLifecycle(AppLifecycleState.inactive);
+      setLifecycle(AppLifecycleState.resumed);
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -228,6 +243,19 @@ void main() {
     expect(find.text('Overtime'), findsOneWidget);
     expect(find.text('00:30 elapsed'), findsOneWidget);
     expect(find.text('Paused'), findsOneWidget);
+
+    backgroundApp();
+    final readsWhilePaused = clockReads;
+    now = _start.add(const Duration(seconds: 80));
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, readsWhilePaused);
+
+    foregroundApp();
+    await tester.pump();
+    expect(clockReads, greaterThan(readsWhilePaused));
+    expect(find.text('01:15 elapsed'), findsOneWidget);
+    expect(find.text('00:30 elapsed'), findsOneWidget);
+
     unawaited(
       navigatorKey.currentState!.push<void>(
         MaterialPageRoute(
@@ -239,11 +267,12 @@ void main() {
     expect(find.text('Covering page'), findsOneWidget);
     final readsWhileCovered = clockReads;
     now = _start.add(const Duration(seconds: 87));
+    backgroundApp();
+    foregroundApp();
     await tester.pump(const Duration(seconds: 3));
     expect(clockReads, readsWhileCovered);
     navigatorKey.currentState!.pop();
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 1));
     expect(find.text('01:22 elapsed'), findsOneWidget);
     expect(find.text('00:30 elapsed'), findsOneWidget);
 

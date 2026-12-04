@@ -1,4 +1,7 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sessions/domain/session_providers.dart';
@@ -8,12 +11,52 @@ final liveMatchClockProvider = Provider<DateTime Function()>(
       () => DateTime.now().toUtc(),
 );
 
-final _liveMatchNowProvider = StreamProvider.autoDispose<DateTime>((
-  ref,
-) async* {
+bool _appIsForeground(AppLifecycleState? state) =>
+    state == null ||
+    state == AppLifecycleState.resumed ||
+    state == AppLifecycleState.inactive;
+
+final _liveMatchNowProvider = StreamProvider.autoDispose<DateTime>((ref) {
   final clock = ref.watch(liveMatchClockProvider);
-  yield clock().toUtc();
-  yield* Stream.periodic(const Duration(seconds: 1), (_) => clock().toUtc());
+  final binding = WidgetsBinding.instance;
+  final samples = StreamController<DateTime>();
+  Timer? timer;
+
+  void stop() {
+    timer?.cancel();
+    timer = null;
+  }
+
+  void updateSampling() {
+    if (!_appIsForeground(binding.lifecycleState) ||
+        !samples.hasListener ||
+        samples.isPaused) {
+      stop();
+      return;
+    }
+    if (timer != null) return;
+    samples.add(clock().toUtc());
+    timer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => samples.add(clock().toUtc()),
+    );
+  }
+
+  final lifecycle = AppLifecycleListener(
+    binding: binding,
+    onStateChange: (_) => updateSampling(),
+  );
+  samples
+    ..onListen = updateSampling
+    ..onPause = stop
+    ..onResume = updateSampling
+    ..onCancel = stop;
+  ref.onDispose(() {
+    stop();
+    lifecycle.dispose();
+    unawaited(samples.close());
+  });
+  return samples.stream;
 });
 
 final liveMatchesProvider = Provider.autoDispose
@@ -27,7 +70,11 @@ final liveMatchesProvider = Provider.autoDispose
         if (active.isEmpty) return const [];
 
         final clock = ref.watch(liveMatchClockProvider);
-        final now = ref.watch(_liveMatchNowProvider).value ?? clock().toUtc();
+        final now =
+            ref.watch(_liveMatchNowProvider).value ??
+            (_appIsForeground(WidgetsBinding.instance.lifecycleState)
+                ? clock().toUtc()
+                : null);
         final courtNumbers = {
           for (final court in session.courts) court.id: court.number,
         };
@@ -66,8 +113,8 @@ final liveMatchesProvider = Provider.autoDispose
       });
     });
 
-Duration? _elapsed(DateTime? start, DateTime end, int pausedTotalMs) {
-  if (start == null) return null;
+Duration? _elapsed(DateTime? start, DateTime? end, int pausedTotalMs) {
+  if (start == null || end == null) return null;
   final elapsed = end.difference(start) - Duration(milliseconds: pausedTotalMs);
   return elapsed.isNegative ? Duration.zero : elapsed;
 }
