@@ -475,9 +475,11 @@ class SessionRepository {
             SkillLevel.fromScore(row.readTable(players).skillLevel),
           );
         }
-        final validation = SkillCompatibilityValidator(
-          matrix ?? CompatibilityMatrix.seed(),
-        ).validatePlayers(skills[MatchTeam.a]!, skills[MatchTeam.b]!);
+        final validation = validateManualMatch(
+          skills[MatchTeam.a]!,
+          skills[MatchTeam.b]!,
+          matrix: matrix,
+        );
         if (validation.isForbidden ||
             (validation.needsApproval && !organizerApproved)) {
           throw StateError(validation.reason);

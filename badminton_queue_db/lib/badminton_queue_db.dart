@@ -5,8 +5,9 @@ import 'package:drift/drift.dart';
 import 'src/session_types.dart';
 
 export 'package:badminton_queue/badminton_queue.dart'
-    show MatchOrigin, MatchStatus, SessionState;
+    show MatchOrigin, MatchStatus, MatchValidation, SessionState, SkillLevel;
 
+export 'src/manual_match_validation.dart';
 export 'src/player_repository.dart';
 export 'src/session_repository.dart';
 export 'src/session_types.dart';

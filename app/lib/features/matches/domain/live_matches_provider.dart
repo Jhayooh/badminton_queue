@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:badminton_queue_db/badminton_queue_db.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,17 +65,23 @@ final liveMatchesProvider = Provider.autoDispose
       final snapshot = ref.watch(sessionStateProvider(sessionId));
       return snapshot.whenData((session) {
         if (session == null) return null;
-        final active = session.matches
-            .where((match) => match.isActive)
+        final visible = session.matches
+            .where(
+              (match) =>
+                  match.isActive ||
+                  (match.status == MatchStatus.confirmed &&
+                      match.origin == MatchOrigin.manual),
+            )
             .toList();
-        if (active.isEmpty) return const [];
+        if (visible.isEmpty) return const [];
 
         final clock = ref.watch(liveMatchClockProvider);
-        final now =
-            ref.watch(_liveMatchNowProvider).value ??
-            (_appIsForeground(WidgetsBinding.instance.lifecycleState)
-                ? clock().toUtc()
-                : null);
+        final now = visible.any((match) => match.isActive)
+            ? ref.watch(_liveMatchNowProvider).value ??
+                  (_appIsForeground(WidgetsBinding.instance.lifecycleState)
+                      ? clock().toUtc()
+                      : null)
+            : null;
         final courtNumbers = {
           for (final court in session.courts) court.id: court.number,
         };
@@ -87,9 +94,10 @@ final liveMatchesProvider = Provider.autoDispose
 
         final rows =
             [
-              for (final match in active)
+              for (final match in visible)
                 LiveMatchRow(
                   id: match.id,
+                  isConfirmed: match.status == MatchStatus.confirmed,
                   courtNumber: courtNumbers[match.courtId],
                   teamA: teamNames(match.teamA),
                   teamB: teamNames(match.teamB),
@@ -128,6 +136,7 @@ class LiveMatchRow {
     required this.elapsed,
     required this.isPaused,
     required this.expectedDuration,
+    this.isConfirmed = false,
   });
 
   final String id;
@@ -137,6 +146,7 @@ class LiveMatchRow {
   final Duration? elapsed;
   final bool isPaused;
   final Duration expectedDuration;
+  final bool isConfirmed;
 
   bool get isOvertime => (elapsed?.compareTo(expectedDuration) ?? -1) >= 0;
 }

@@ -1,0 +1,203 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:court_queue/data/database_provider.dart';
+import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/sessions/domain/session_providers.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _session = 'session';
+const _names = ['Alex', 'Bea', 'Casey', 'Dee', 'Eli', 'Fran'];
+const _skills = [1, 2, 2, 2, 3, 4];
+
+Future<void> _seed(CourtQueueDatabase db) async {
+  final now = DateTime.utc(2026, 12, 4);
+  await SessionRepository(db).createSession(
+    cmdId: 'create-session',
+    sessionId: _session,
+    now: now,
+    details: SessionDetails(
+      name: 'Doubles',
+      status: SessionStatus.active,
+      plannedStartAt: now,
+      plannedEndAt: now.add(const Duration(hours: 2)),
+      defaultMatchDurationMinutes: 15,
+    ),
+  );
+  await db.batch((batch) {
+    batch.insertAll(db.courts, [
+      CourtsCompanion.insert(id: 'court-1', sessionId: _session, number: 1),
+      CourtsCompanion.insert(
+        id: 'court-2',
+        sessionId: _session,
+        number: 2,
+        isOperational: const Value(false),
+      ),
+    ]);
+    for (final (index, name) in [..._names, 'On break'].indexed) {
+      batch.insert(
+        db.players,
+        PlayersCompanion.insert(
+          id: 'profile-$index',
+          name: name,
+          skillLevel: index < _skills.length ? _skills[index] : 2,
+        ),
+      );
+      batch.insert(
+        db.playerSessions,
+        PlayerSessionsCompanion.insert(
+          id: 'member-$index',
+          sessionId: _session,
+          playerId: 'profile-$index',
+          status: index < _names.length
+              ? AttendanceStatus.waiting
+              : AttendanceStatus.onBreak,
+        ),
+      );
+    }
+  });
+}
+
+Finder get _confirm => find.widgetWithText(FilledButton, 'Confirm match');
+
+Future<void> _choosePlayer(WidgetTester tester, int slot, int player) async {
+  final team = slot < 2 ? 'A' : 'B';
+  final dropdown = find.byKey(ValueKey('Team $team · Player ${slot % 2 + 1}'));
+  await tester.ensureVisible(dropdown);
+  await tester.tap(dropdown);
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.text('${_names[player]} (skill ${_skills[player]})').last,
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (finder.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tester.pumpAndSettle();
+  }
+  expect(finder, findsOneWidget);
+}
+
+void main() {
+  for (final requiresApproval in [false, true]) {
+    testWidgets(
+      requiresApproval
+          ? 'rejects forbidden teams, requires approval, and retries a failed write'
+          : 'selects distinct eligible players and confirms a match in SQLite',
+      (tester) async {
+        await tester.runAsync(() async {
+          final db = CourtQueueDatabase(NativeDatabase.memory());
+          final container = ProviderContainer(
+            overrides: [databaseProvider.overrideWith((ref) => db)],
+          );
+          try {
+            await _seed(db);
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: const MaterialApp(
+                  home: LiveMatchesScreen(sessionId: _session),
+                ),
+              ),
+            );
+            await container.read(sessionStateProvider(_session).future);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Manual match'));
+            await tester.pumpAndSettle();
+            expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+            await tester.tap(find.byKey(const ValueKey('manual-match-court')));
+            await tester.pumpAndSettle();
+            expect(find.text('Court 2'), findsNothing);
+            await tester.tap(find.text('Court 1').last);
+            await tester.pumpAndSettle();
+
+            await _choosePlayer(tester, 0, 0);
+            final second = find.byKey(const ValueKey('Team A · Player 2'));
+            final available = tester
+                .widget<DropdownButton<String>>(second)
+                .items!;
+            expect(
+              available.map((item) => item.value),
+              isNot(contains('member-0')),
+            );
+            expect(
+              available.map((item) => item.value),
+              isNot(contains('member-6')),
+            );
+            await _choosePlayer(tester, 1, requiresApproval ? 5 : 4);
+            await _choosePlayer(tester, 2, 2);
+            await _choosePlayer(tester, 3, 3);
+
+            if (requiresApproval) {
+              expect(find.text('Team 1-4 is not allowed'), findsOneWidget);
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await _choosePlayer(tester, 1, 1);
+              expect(
+                find.textContaining('Organizer approval needed'),
+                findsOneWidget,
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await tester.tap(find.text('I approve this matchup'));
+              await tester.pumpAndSettle();
+              await db.customStatement("""
+                CREATE TRIGGER reject_confirmation BEFORE INSERT ON session_events
+                WHEN NEW.kind = 'confirmManualMatch'
+                BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+              """);
+              await tester.tap(_confirm);
+              await _pumpUntil(
+                tester,
+                find.textContaining('Could not confirm match'),
+              );
+              expect(await db.select(db.matches).get(), isEmpty);
+              expect(await db.select(db.matchPlayers).get(), isEmpty);
+              expect(
+                tester.widget<DropdownButton<String>>(second).value,
+                'member-1',
+              );
+              expect(
+                tester
+                    .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                    .value,
+                isTrue,
+              );
+              await db.customStatement('DROP TRIGGER reject_confirmation');
+            }
+
+            await tester.tap(_confirm);
+            await _pumpUntil(tester, find.text('Confirmed'));
+            expect(find.text('Court 1'), findsOneWidget);
+            expect(
+              find.text(
+                'Alex & ${requiresApproval ? 'Bea' : 'Eli'} vs Casey & Dee',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('Complete match'), findsNothing);
+            final match = await db.select(db.matches).getSingle();
+            expect(match.status, MatchStatus.confirmed);
+            expect(match.origin, MatchOrigin.manual);
+            expect(match.courtId, 'court-1');
+            expect(match.actualStartAt, isNull);
+            final assignments = await db.select(db.matchPlayers).get();
+            expect(assignments, hasLength(4));
+            expect(
+              assignments.every((assignment) => assignment.isLocked),
+              isTrue,
+            );
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            container.dispose();
+            await db.close();
+          }
+        });
+      },
+    );
+  }
+}
