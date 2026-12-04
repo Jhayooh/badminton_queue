@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/live_matches_provider.dart';
 import '../domain/match_completion.dart';
+import '../domain/match_start.dart';
 import 'manual_match_screen.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
@@ -16,6 +17,7 @@ class LiveMatchesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final matches = ref.watch(liveMatchesProvider(sessionId));
     final completing = ref.watch(matchCompletionProvider);
+    final starting = ref.watch(matchStartProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Live matches'),
@@ -60,9 +62,24 @@ class LiveMatchesScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${match.teamA} vs ${match.teamB}'),
-                      if (match.isConfirmed)
-                        const Text('Confirmed')
-                      else ...[
+                      if (match.isConfirmed) ...[
+                        const Text('Confirmed'),
+                        if (starting[match.id] == MatchStartStatus.failed)
+                          const Text('Could not start match.'),
+                        TextButton(
+                          onPressed:
+                              starting[match.id] == MatchStartStatus.pending
+                              ? null
+                              : () => ref
+                                    .read(matchStartProvider.notifier)
+                                    .start(sessionId, match.id),
+                          child: Text(switch (starting[match.id]) {
+                            MatchStartStatus.pending => 'Starting…',
+                            MatchStartStatus.failed => 'Retry start',
+                            null => 'Start match',
+                          }),
+                        ),
+                      ] else ...[
                         Text(_formatElapsed(match.elapsed)),
                         Text(
                           [
