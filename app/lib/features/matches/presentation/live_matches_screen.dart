@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sessions/domain/session_providers.dart';
 import '../domain/live_matches_provider.dart';
+import '../domain/match_completion.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
   const LiveMatchesScreen({super.key, required this.sessionId});
@@ -13,6 +14,7 @@ class LiveMatchesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final matches = ref.watch(liveMatchesProvider(sessionId));
+    final completing = ref.watch(matchCompletionProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Live matches')),
       body: matches.when(
@@ -52,6 +54,16 @@ class LiveMatchesScreen extends ConsumerWidget {
                           if (!match.isPaused && !match.isOvertime) 'Playing',
                         ].join(' · '),
                       ),
+                      TextButton(
+                        onPressed: completing.contains(match.id)
+                            ? null
+                            : () => _confirmCompletion(context, ref, match),
+                        child: Text(
+                          completing.contains(match.id)
+                              ? 'Completing…'
+                              : 'Complete match',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -60,6 +72,41 @@ class LiveMatchesScreen extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  Future<void> _confirmCompletion(
+    BuildContext context,
+    WidgetRef ref,
+    LiveMatchRow match,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Complete this match?'),
+        content: Text('${match.teamA} vs ${match.teamB}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Complete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref
+          .read(matchCompletionProvider.notifier)
+          .complete(sessionId, match.id);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not complete match. Try again.')),
+      );
+    }
   }
 
   String _formatElapsed(Duration? elapsed) {

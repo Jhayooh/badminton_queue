@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
+import 'package:court_queue/features/matches/domain/match_completion.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -14,6 +16,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _start = DateTime.utc(2026, 12, 4);
+
+class _GatedCompletionRepository extends SessionRepository {
+  _GatedCompletionRepository(super.database);
+
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> completeMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) async {
+    calls++;
+    await release.future;
+    await super.completeMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      now: now,
+    );
+  }
+}
 
 Future<void> _seed(CourtQueueDatabase db) async {
   await SessionRepository(db).createSession(
@@ -84,6 +110,7 @@ Future<void> _seed(CourtQueueDatabase db) async {
               matchId: matchId,
               playerSessionId: id,
               team: index < 2 ? MatchTeam.a : MatchTeam.b,
+              isLocked: const Value(true),
             ),
           );
     }
@@ -103,6 +130,242 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('pending completion blocks only the selected match', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final database = CourtQueueDatabase(NativeDatabase.memory());
+      final repository = _GatedCompletionRepository(database);
+      final container = ProviderContainer(
+        overrides: [
+          sessionRepositoryProvider.overrideWith((ref) => repository),
+          liveMatchClockProvider.overrideWithValue(
+            () => _start.add(const Duration(seconds: 80)),
+          ),
+        ],
+      );
+      final finished = Completer<void>();
+      container.listen(matchCompletionProvider, (previous, next) {
+        if (previous!.contains('match-1') && next.isEmpty) finished.complete();
+      });
+      try {
+        await _seed(database);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        await container.read(sessionStateProvider('session').future);
+        await tester.pumpAndSettle();
+
+        Finder actionFor(String matchId) => find.descendant(
+          of: find.byKey(ValueKey(matchId)),
+          matching: find.byType(TextButton),
+        );
+
+        final firstAction = actionFor('match-1');
+        await tester.tap(firstAction);
+        await tester.pumpAndSettle();
+        expect(repository.calls, 0);
+        await tester.tap(find.text('Complete'));
+        await tester.pumpAndSettle();
+        expect(repository.calls, 1);
+        expect(tester.widget<TextButton>(firstAction).onPressed, isNull);
+        expect(
+          tester.widget<TextButton>(actionFor('match-2')).onPressed,
+          isNotNull,
+        );
+        expect(
+          container.read(waitingQueueProvider('session')).requireValue,
+          isEmpty,
+        );
+
+        final duplicate = container
+            .read(matchCompletionProvider.notifier)
+            .complete('session', 'match-1');
+        expect(repository.calls, 1);
+        repository.release.complete();
+        await duplicate.timeout(const Duration(seconds: 5));
+        await finished.future.timeout(const Duration(seconds: 5));
+        expect(repository.calls, 1);
+      } finally {
+        if (!repository.release.isCompleted) repository.release.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await database.close();
+      }
+    });
+  });
+
+  testWidgets('cancel, failed write and retry of an overtime match', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final database = CourtQueueDatabase(NativeDatabase.memory());
+      final now = _start.add(const Duration(seconds: 80));
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWith((ref) => database),
+          liveMatchClockProvider.overrideWithValue(now.toLocal),
+        ],
+      );
+      try {
+        await _seed(database);
+        await database.customStatement('''
+          CREATE TRIGGER reject_completion BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'completeMatch'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        ''');
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        final snapshot = sessionStateProvider('session');
+        await container.read(snapshot.future);
+        await tester.pumpAndSettle();
+
+        final firstCourt = find.byKey(const ValueKey('match-1'));
+        final completeMatch = find.descendant(
+          of: firstCourt,
+          matching: find.text('Complete match'),
+        );
+        Future<void> openConfirmation() async {
+          await tester.tap(completeMatch);
+          await tester.pumpAndSettle();
+          expect(find.text('Complete this match?'), findsOneWidget);
+        }
+
+        final queue = container.listen(
+          waitingQueueProvider('session'),
+          (_, _) {},
+        );
+        Future<MatchRow> firstMatch() => (database.select(
+          database.matches,
+        )..where((row) => row.id.equals('match-1'))).getSingle();
+
+        Future<void> expectUnchanged() async {
+          final match = await firstMatch();
+          expect(match.status, MatchStatus.inProgress);
+          expect(match.actualEndAt, isNull);
+          final assignments = await (database.select(
+            database.matchPlayers,
+          )..where((row) => row.matchId.equals('match-1'))).get();
+          expect(
+            assignments.map((assignment) => assignment.isLocked),
+            everyElement(isTrue),
+          );
+          expect(assignments, hasLength(4));
+          expect(
+            await database.select(database.sessionEvents).get(),
+            hasLength(1),
+          );
+          expect(
+            await database.select(database.playerGameHistory).get(),
+            isEmpty,
+          );
+        }
+
+        expect(queue.read().requireValue, isEmpty);
+        expect(find.text('Overtime'), findsOneWidget);
+        await openConfirmation();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(firstCourt, findsOneWidget);
+        await expectUnchanged();
+
+        Future<void> confirm() async {
+          final finished = Completer<void>();
+          final listener = container.listen(matchCompletionProvider, (
+            before,
+            after,
+          ) {
+            if (before!.contains('match-1') && after.isEmpty)
+              finished.complete();
+          });
+          try {
+            await tester.tap(find.text('Complete'));
+            await finished.future.timeout(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          } finally {
+            listener.close();
+          }
+        }
+
+        await openConfirmation();
+        await confirm();
+        expect(
+          find.text('Could not complete match. Try again.'),
+          findsOneWidget,
+        );
+        expect(firstCourt, findsOneWidget);
+        expect(queue.read().requireValue, isEmpty);
+        await expectUnchanged();
+
+        await database.customStatement('DROP TRIGGER reject_completion');
+        final released = Completer<void>();
+        final queueUpdate = container.listen(waitingQueueProvider('session'), (
+          _,
+          next,
+        ) {
+          if (next.value?.length == 4 && !released.isCompleted)
+            released.complete();
+        });
+        final duplicate = container.listen(matchCompletionProvider, (
+          before,
+          after,
+        ) {
+          if (before!.isEmpty && after.contains('match-1')) {
+            unawaited(
+              container
+                  .read(matchCompletionProvider.notifier)
+                  .complete('session', 'match-1'),
+            );
+          }
+        });
+        await openConfirmation();
+        await confirm();
+        await released.future.timeout(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(firstCourt, findsNothing);
+        expect(find.text('Court 2'), findsOneWidget);
+        expect(queue.read().requireValue!.map((player) => player.name), [
+          'Alex',
+          'Sam',
+          'Jo',
+          'Lee',
+        ]);
+        expect(
+          await database.select(database.playerGameHistory).get(),
+          hasLength(4),
+        );
+        final match = await firstMatch();
+        expect(match.status, MatchStatus.completed);
+        expect(match.actualEndAt, now.millisecondsSinceEpoch);
+        final events = await database.select(database.sessionEvents).get();
+        expect(
+          events.where(
+            (event) => event.kind == SessionCommandKind.completeMatch,
+          ),
+          hasLength(1),
+        );
+        duplicate.close();
+        queueUpdate.close();
+        queue.close();
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await database.close();
+      }
+    });
+  });
 
   test('elapsed, pause and overtime recover from the SQLite file', () async {
     final directory = await Directory.systemTemp.createTemp('live-matches-');
