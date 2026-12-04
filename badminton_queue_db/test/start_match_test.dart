@@ -273,6 +273,46 @@ void main() {
       },
     );
 
+    test('rejects same-skill substitutions and team changes', () async {
+      await (db.update(db.players)..where((row) => row.id.equals('player-0')))
+          .write(const PlayersCompanion(skillLevel: Value(1)));
+      final approved = approvalFor(1, 2);
+      final before = await snapshot();
+
+      await expectLater(
+        confirm(teamB: ['member-2', 'member-4'], approval: approved),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      expect(await snapshot(), before);
+
+      const teamA = ['member-0', 'member-2'];
+      const teamB = ['member-1', 'member-3'];
+      await expectLater(
+        confirm(teamA: teamA, teamB: teamB, approval: approved),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      expect(await snapshot(), before);
+
+      await confirm(
+        teamA: teamA,
+        teamB: teamB,
+        approval: (
+          teamA: (approved.teamA.$1, approved.teamB.$1),
+          teamB: (approved.teamA.$2, approved.teamB.$2),
+        ),
+      );
+      expect(
+        {
+          for (final assignment in await db.select(db.matchPlayers).get())
+            assignment.playerSessionId: assignment.team,
+        },
+        {
+          for (final id in teamA) id: MatchTeam.a,
+          for (final id in teamB) id: MatchTeam.b,
+        },
+      );
+    });
+
     test('rejects invalid teams and unavailable or removed members', () async {
       final before = await snapshot();
       await expectLater(confirm(teamA: ['member-0']), throwsArgumentError);
