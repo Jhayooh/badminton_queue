@@ -76,6 +76,8 @@ class Match {
     this.courtId,
     this.queuePosition = 0,
     this.actualStart,
+    this.pausedAt,
+    this.pausedTotalMs = 0,
     this.expectedDurationSec = 900,
   });
 
@@ -89,6 +91,12 @@ class Match {
   /// Depth within the court's queue (0 = next up).
   final int queuePosition;
   final DateTime? actualStart;
+
+  /// Start of the current pause, if any.
+  final DateTime? pausedAt;
+
+  /// Milliseconds accumulated across prior pauses.
+  final int pausedTotalMs;
   final int expectedDurationSec;
 
   List<String> get playerIds => [...teamA, ...teamB];
