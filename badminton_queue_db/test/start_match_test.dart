@@ -164,6 +164,32 @@ void main() {
               expectedDurationSec: 900,
             ),
           );
+      await repository.addPlayer(
+        cmdId: 'other-member',
+        sessionId: 'other',
+        membershipId: 'other-member',
+        playerId: 'player-0',
+        now: now,
+      );
+      await db
+          .into(db.matchPlayers)
+          .insert(
+            MatchPlayersCompanion.insert(
+              matchId: 'other-match',
+              playerSessionId: 'other-member',
+              team: MatchTeam.a,
+            ),
+          );
+      await seedMatch('a-second-court', court: 'court-2', players: []);
+      await db
+          .into(db.courts)
+          .insert(
+            CourtsCompanion.insert(
+              id: 'a-court',
+              sessionId: 'session',
+              number: 2,
+            ),
+          );
       await seedMatch('later', players: [], queuePosition: 1);
       await seedMatch('tie', players: []);
       await seedMatch('first', players: [1, 0, 3, 2]);
@@ -179,6 +205,7 @@ void main() {
       final initial = await next();
       expect(initial.courts.map((court) => (court.id, court.number)), [
         ('court-1', 1),
+        ('a-court', 2),
         ('court-2', 2),
       ]);
       expect(initial.matches.map((match) => match.id), [
@@ -186,6 +213,10 @@ void main() {
         'first',
         'tie',
         'later',
+        'a-second-court',
+      ]);
+      expect(initial.players.map((player) => player.id), [
+        for (var i = 0; i < 8; i++) 'member-$i',
       ]);
       expect(initial.matches.first.playerIds, isEmpty);
       final confirmed = initial.matches[1];
@@ -196,7 +227,7 @@ void main() {
       expect(confirmed.pausedTotalMs, 0);
       expect(confirmed.expectedDurationSec, 840);
       expect(confirmed.courtId, 'court-1');
-      expect(initial.matches.last.queuePosition, 1);
+      expect(initial.matches[3].queuePosition, 1);
       expect(confirmed.teamA, ['member-0', 'member-1']);
       expect(confirmed.teamB, ['member-2', 'member-3']);
 
@@ -219,6 +250,12 @@ void main() {
       expect(started.matches[1].status, MatchStatus.inProgress);
       expect(started.matches[1].actualStart, now);
       expect(started.matches[1].actualStart!.isUtc, isTrue);
+      final other = (await repository.watchSessionState('other').first)!;
+      expect(other.players.single.id, 'other-member');
+      expect(other.players.single.status, PlayerStatus.expected);
+      expect(other.courts.single.id, 'other-court');
+      expect(other.matches.single.id, 'other-match');
+      expect(other.matches.single.teamA, ['other-member']);
       expect(
         started.players.take(4).map((player) => player.status),
         everyElement(PlayerStatus.playing),
@@ -262,13 +299,48 @@ void main() {
     },
   );
 
+  test('snapshot skips rolled-back match and team changes', () async {
+    await seedMatch('match', players: [0, 1]);
+    final changes = StreamIterator(repository.watchSessionState('session'));
+    addTearDown(changes.cancel);
+    expect(await changes.moveNext(), isTrue);
+    expect(changes.current!.matches.single.teamA, ['member-0', 'member-1']);
+
+    final next = changes.moveNext();
+    final rollback = StateError('roll back match edit');
+    final match = db.update(db.matches)..where((row) => row.id.equals('match'));
+    final assignment = db.delete(db.matchPlayers)
+      ..where(
+        (row) =>
+            row.matchId.equals('match') &
+            row.playerSessionId.equals('member-1'),
+      );
+    await expectLater(
+      db.transaction(() async {
+        await match.write(const MatchesCompanion(queuePosition: Value(9)));
+        await assignment.go();
+        throw rollback;
+      }),
+      throwsA(same(rollback)),
+    );
+
+    await db.transaction(() async {
+      await match.write(const MatchesCompanion(queuePosition: Value(2)));
+      await assignment.go();
+    });
+    expect(await next, isTrue);
+    final committed = changes.current!.matches.single;
+    expect(committed.queuePosition, 2);
+    expect(committed.teamA, ['member-0']);
+  });
+
   test('a reopened database recovers live match teams and timing', () async {
     final directory = await Directory.systemTemp.createTemp(
       'courtqueue_snapshot_',
     );
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/courtqueue.sqlite');
-      await db.close();
+    await db.close();
     final original = CourtQueueDatabase(NativeDatabase(file));
     final pause = now.add(const Duration(minutes: 2, milliseconds: 456));
     try {
