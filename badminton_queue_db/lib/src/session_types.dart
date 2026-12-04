@@ -27,6 +27,7 @@ enum SessionCommandKind {
   startMatch,
   completeMatch,
   addCourt,
+  confirmManualMatch,
 }
 
 class DuplicateCourtNumberException implements Exception {

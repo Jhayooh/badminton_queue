@@ -414,6 +414,104 @@ class SessionRepository {
             );
       });
 
+  /// Confirms and locks a manual doubles matchup without starting play.
+  /// Team IDs refer to session memberships, not player profiles.
+  Future<void> confirmManualMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required String courtId,
+    required List<String> teamA,
+    required List<String> teamB,
+    required DateTime now,
+    CompatibilityMatrix? matrix,
+    bool organizerApproved = false,
+  }) {
+    final assignments = {
+      for (final id in teamA) id: MatchTeam.a,
+      for (final id in teamB) id: MatchTeam.b,
+    };
+    final hasTwoTeams = teamA.length == 2 && teamB.length == 2;
+    return _runCommand(
+      cmdId,
+      sessionId,
+      SessionCommandKind.confirmManualMatch,
+      now,
+      () async {
+        if (!now.isUtc) {
+          throw ArgumentError.value(now, 'now', 'Must be UTC');
+        }
+        if (!hasTwoTeams || assignments.length != 4) {
+          throw ArgumentError(
+            'Match requires two teams of two distinct members',
+          );
+        }
+        await _requireOperationalCourt(sessionId, courtId, matchId);
+
+        final members = _db.playerSessions;
+        final players = _db.players;
+        final roster =
+            await (_db.select(members).join([
+                  innerJoin(players, players.id.equalsExp(members.playerId)),
+                ])..where(
+                  members.sessionId.equals(sessionId) &
+                      members.id.isIn(assignments.keys) &
+                      members.removedAt.isNull(),
+                ))
+                .get();
+        if (roster.length != 4 ||
+            roster.any((row) => !row.readTable(members).status.isWaiting)) {
+          throw StateError(
+            'Match $matchId requires four present or waiting players',
+          );
+        }
+        final skills = {
+          MatchTeam.a: <SkillLevel>[],
+          MatchTeam.b: <SkillLevel>[],
+        };
+        for (final row in roster) {
+          final team = assignments[row.readTable(members).id]!;
+          skills[team]!.add(
+            SkillLevel.fromScore(row.readTable(players).skillLevel),
+          );
+        }
+        final validation = SkillCompatibilityValidator(
+          matrix ?? CompatibilityMatrix.seed(),
+        ).validatePlayers(skills[MatchTeam.a]!, skills[MatchTeam.b]!);
+        if (validation.isForbidden ||
+            (validation.needsApproval && !organizerApproved)) {
+          throw StateError(validation.reason);
+        }
+
+        final session = await _session(sessionId).getSingle();
+        await _db
+            .into(_db.matches)
+            .insert(
+              MatchesCompanion.insert(
+                id: matchId,
+                sessionId: sessionId,
+                courtId: Value(courtId),
+                status: MatchStatus.confirmed,
+                origin: MatchOrigin.manual,
+                expectedDurationSec: session.defaultMatchDurationMinutes * 60,
+              ),
+            );
+        await _db.batch((batch) {
+          batch.insertAll(_db.matchPlayers, [
+            for (final entry in assignments.entries)
+              MatchPlayersCompanion.insert(
+                matchId: matchId,
+                playerSessionId: entry.key,
+                team: entry.value,
+                isLocked: const Value(true),
+              ),
+          ]);
+        });
+      },
+      eventMatchId: matchId,
+    );
+  }
+
   /// Starts a previously confirmed doubles match using its stored assignments.
   Future<void> startMatch({
     required String cmdId,
@@ -444,16 +542,7 @@ class SessionRepository {
       }
 
       final courtId = match.courtId;
-      final court = courtId == null
-          ? null
-          : await (_db.select(_db.courts)..where(
-                  (row) =>
-                      row.id.equals(courtId) & row.sessionId.equals(sessionId),
-                ))
-                .getSingleOrNull();
-      if (court == null || !court.isOperational) {
-        throw StateError('Match $matchId requires an operational court');
-      }
+      await _requireOperationalCourt(sessionId, courtId, matchId);
 
       final assignments = _db.matchPlayers;
       final roster = await (_db.select(
@@ -600,6 +689,23 @@ class SessionRepository {
       _db.select(_db.sessions)
         ..where((row) => row.id.equals(id) & row.deletedAt.isNull());
 
+  Future<void> _requireOperationalCourt(
+    String sessionId,
+    String? courtId,
+    String matchId,
+  ) async {
+    final court = courtId == null
+        ? null
+        : await (_db.select(_db.courts)..where(
+                (row) =>
+                    row.id.equals(courtId) & row.sessionId.equals(sessionId),
+              ))
+              .getSingleOrNull();
+    if (court == null || !court.isOperational) {
+      throw StateError('Match $matchId requires an operational court');
+    }
+  }
+
   Future<void> _writeSession(String id, SessionsCompanion changes) async {
     await (_db.update(
       _db.sessions,
@@ -650,7 +756,8 @@ class SessionRepository {
           session.status == SessionStatus.ended) {
         throw StateError('Session $sessionId has ended');
       }
-      if (kind == SessionCommandKind.startMatch &&
+      if ((kind == SessionCommandKind.startMatch ||
+              kind == SessionCommandKind.confirmManualMatch) &&
           session.status != SessionStatus.active) {
         throw StateError('Session $sessionId is not active');
       }
