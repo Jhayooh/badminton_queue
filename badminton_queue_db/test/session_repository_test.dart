@@ -13,10 +13,12 @@ void main() {
   SessionDetails details({
     int minutes = 15,
     String name = 'Doubles',
+    SessionStatus sessionStatus = SessionStatus.planned,
     DateTime? actualStartAt,
     DateTime? actualEndAt,
   }) => SessionDetails(
     name: name,
+    status: sessionStatus,
     plannedStartAt: start,
     plannedEndAt: end,
     defaultMatchDurationMinutes: minutes,
@@ -61,6 +63,163 @@ void main() {
         status: value,
         now: now,
       );
+
+  test(
+    'competing court writes across SQLite connections stay unique',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('court_writers');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/courts.sqlite');
+      final first = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(first.close);
+      sessions = SessionRepository(first);
+      await create();
+
+      final second = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(second.close);
+      final competitor = SessionRepository(second);
+      final baseline =
+          (await competitor.watchSession('session').first)!.version;
+
+      Future<void> addNumber(SessionRepository repository, String id) =>
+          repository.addCourt(
+            cmdId: id,
+            sessionId: 'session',
+            courtId: 'court-$id',
+            number: 1,
+            now: start,
+          );
+
+      final written = Completer<void>();
+      final release = Completer<void>();
+      final transaction = first.transaction(() async {
+        try {
+          await addNumber(sessions, 'first');
+          written.complete();
+          await release.future;
+        } catch (error, stack) {
+          if (!written.isCompleted) written.completeError(error, stack);
+          rethrow;
+        }
+      });
+      try {
+        await written.future;
+        expect(await second.select(second.courts).get(), isEmpty);
+        await expectLater(
+          addNumber(competitor, 'second'),
+          throwsA(
+            isA<SqliteException>().having(
+              (error) => error.resultCode,
+              'SQLite result code',
+              5, // SQLITE_BUSY
+            ),
+          ),
+        );
+      } finally {
+        release.complete();
+        await transaction;
+      }
+
+      await expectLater(
+        addNumber(competitor, 'second'),
+        throwsA(isA<DuplicateCourtNumberException>()),
+      );
+      final committed = await competitor.watchSessionState('session').first;
+      expect(committed!.courts.single.id, 'court-first');
+      expect(
+        (await second.select(second.sessions).getSingle()).version,
+        baseline + 1,
+      );
+    },
+  );
+
+  test('court commands serialize, roll back failures and persist', () async {
+    final directory = await Directory.systemTemp.createTemp('courts_test');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/courts.sqlite');
+    db = CourtQueueDatabase(NativeDatabase(file));
+    addTearDown(() => db.close());
+    sessions = SessionRepository(db);
+    await create();
+    final initialSession = (await sessions.watchSession('session').first)!;
+    await create(cmdId: 'create-other', id: 'other');
+    await sessions.createSession(
+      cmdId: 'create-ended',
+      sessionId: 'ended',
+      details: details(
+        sessionStatus: SessionStatus.ended,
+        actualStartAt: start,
+        actualEndAt: end,
+      ),
+      now: end,
+    );
+
+    Future<void> addCourt(String cmd, String session, int number) =>
+        sessions.addCourt(
+          cmdId: cmd,
+          sessionId: session,
+          courtId: 'court-$cmd',
+          number: number,
+          now: start,
+        );
+
+    await expectLater(addCourt('retry', 'session', 0), throwsArgumentError);
+    await expectLater(addCourt('retry', 'session', -1), throwsArgumentError);
+    await expectLater(addCourt('missing', 'missing', 1), throwsStateError);
+    await expectLater(addCourt('ended', 'ended', 1), throwsStateError);
+    await db.customStatement('''
+      CREATE TRIGGER reject_court_event BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'addCourt'
+      BEGIN SELECT RAISE(ABORT, 'test court event failure'); END
+    ''');
+    await expectLater(
+      addCourt('retry', 'session', 2),
+      throwsA(isA<SqliteException>()),
+    );
+    expect(await db.select(db.courts).get(), isEmpty);
+    expect(
+      (await sessions.watchSession('session').first)!.version,
+      initialSession.version,
+    );
+    await db.customStatement('DROP TRIGGER reject_court_event');
+    await addCourt('retry', 'session', 2);
+    await addCourt('retry', 'missing', 0);
+    await addCourt('create', 'session', 3);
+
+    Future<String> compete(String cmd) async {
+      try {
+        await addCourt(cmd, 'session', 1);
+        return cmd;
+      } on DuplicateCourtNumberException {
+        return '';
+      }
+    }
+
+    final results = await Future.wait([compete('a'), compete('b')]);
+    expect(results.where((id) => id.isNotEmpty), hasLength(1));
+    await addCourt(results.first.isEmpty ? 'a' : 'b', 'other', 1);
+
+    final session = await sessions.watchSession('session').first;
+    expect(session!.version, initialSession.version + 2);
+    final events = await db.select(db.sessionEvents).get();
+    expect(
+      events.where(
+        (event) =>
+            event.sessionId == 'session' &&
+            event.kind == SessionCommandKind.addCourt,
+      ),
+      hasLength(2),
+    );
+    await db.close();
+    db = CourtQueueDatabase(NativeDatabase(file));
+    final reopened = await SessionRepository(
+      db,
+    ).watchSessionState('session').first;
+    expect(reopened!.courts.map((court) => court.number), [1, 2]);
+    expect(reopened.courts.every((court) => court.isOperational), isTrue);
+    final other = await SessionRepository(db).watchSessionState('other').first;
+    expect(other!.courts.single.number, 1);
+  });
 
   test(
     'watched session state follows committed session, roster and profile changes',

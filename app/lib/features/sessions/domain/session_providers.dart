@@ -92,6 +92,17 @@ class SessionCommands extends Notifier<void> {
     );
   }
 
+  Future<void> addCourt(String sessionId, int number) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.addCourt(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      courtId: _uuid.v4(),
+      number: number,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
   Future<void> addPlayer(String sessionId, String playerId) async {
     final repository = await ref.read(sessionRepositoryProvider.future);
     await repository.addPlayer(

@@ -1,9 +1,11 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/session_providers.dart';
+import 'session_courts.dart';
 import 'session_dialog.dart';
 import 'session_end.dart';
 import 'session_roster.dart';
@@ -88,6 +90,11 @@ class SessionScreen extends ConsumerWidget {
               ),
               const Divider(height: 32),
               SessionRoster(sessionId: id, plannedEnd: end),
+              const Divider(height: 32),
+              SessionCourts(
+                sessionId: id,
+                canAdd: row.status != SessionStatus.ended,
+              ),
             ],
           );
         },
