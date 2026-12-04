@@ -48,6 +48,14 @@ class SessionScreen extends ConsumerWidget {
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => context.pushNamed(
+                      'sessionLiveMatches',
+                      pathParameters: {'id': id},
+                    ),
+                    icon: const Icon(Icons.timer_outlined),
+                    label: const Text('Live matches'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.pushNamed(
                       'sessionQueue',
                       pathParameters: {'id': id},
                     ),

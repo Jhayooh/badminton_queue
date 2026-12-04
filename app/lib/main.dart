@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/matches/presentation/live_matches_screen.dart';
 import 'features/players/presentation/players_screen.dart';
 import 'features/queue/presentation/queue_screen.dart';
 import 'features/sessions/presentation/session_screen.dart';
@@ -25,6 +26,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, state) =>
                 SessionScreen(id: state.pathParameters['id']!),
             routes: [
+              GoRoute(
+                path: 'live-matches',
+                name: 'sessionLiveMatches',
+                builder: (_, state) =>
+                    LiveMatchesScreen(sessionId: state.pathParameters['id']!),
+              ),
               GoRoute(
                 path: 'queue',
                 name: 'sessionQueue',

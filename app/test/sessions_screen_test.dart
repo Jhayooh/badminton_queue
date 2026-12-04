@@ -95,6 +95,17 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
 }
 
 void main() {
+  testWidgets('opens live matches from session detail', (tester) async {
+    final db = await _open(tester);
+    await _openRoster(tester, db);
+    await _tap(tester, 'Live matches');
+    expect(find.text('No live matches.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Queue'), findsOneWidget);
+    expect(find.text('Add player'), findsOneWidget);
+  });
+
   testWidgets('rejects a stale picker choice after a committed roster add', (
     tester,
   ) async {
