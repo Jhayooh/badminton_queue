@@ -145,6 +145,48 @@ void main() {
               expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
               await tester.tap(find.text('I approve this matchup'));
               await tester.pumpAndSettle();
+
+              final alex = db.update(db.players)
+                ..where((row) => row.id.equals('profile-0'));
+              await alex.write(const PlayersCompanion(skillLevel: Value(3)));
+              await _pumpUntil(
+                tester,
+                find.text('Organizer approval needed: 2-3 vs 2-2'),
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              expect(
+                tester
+                    .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                    .value,
+                isFalse,
+              );
+
+              final bea = db.update(db.playerSessions)
+                ..where((row) => row.id.equals('member-1'));
+              await bea.write(
+                const PlayerSessionsCompanion(
+                  status: Value(AttendanceStatus.onBreak),
+                ),
+              );
+              await _pumpUntil(tester, find.text('Select player'));
+              expect(
+                tester.widget<DropdownButton<String>>(second).value,
+                isNull,
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+
+              await bea.write(
+                const PlayerSessionsCompanion(
+                  status: Value(AttendanceStatus.waiting),
+                ),
+              );
+              await _pumpUntil(
+                tester,
+                find.text('Organizer approval needed: 2-3 vs 2-2'),
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await tester.tap(find.text('I approve this matchup'));
+              await tester.pumpAndSettle();
               await db.customStatement("""
                 CREATE TRIGGER reject_confirmation BEFORE INSERT ON session_events
                 WHEN NEW.kind = 'confirmManualMatch'
