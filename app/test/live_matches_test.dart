@@ -17,6 +17,30 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _start = DateTime.utc(2026, 12, 4);
 
+class _GatedCompletionRepository extends SessionRepository {
+  _GatedCompletionRepository(super.database);
+
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> completeMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) async {
+    calls++;
+    await release.future;
+    await super.completeMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      now: now,
+    );
+  }
+}
+
 Future<void> _seed(CourtQueueDatabase db) async {
   await SessionRepository(db).createSession(
     cmdId: 'create',
@@ -106,6 +130,76 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('pending completion blocks only the selected match', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final database = CourtQueueDatabase(NativeDatabase.memory());
+      final repository = _GatedCompletionRepository(database);
+      final container = ProviderContainer(
+        overrides: [
+          sessionRepositoryProvider.overrideWith((ref) => repository),
+          liveMatchClockProvider.overrideWithValue(
+            () => _start.add(const Duration(seconds: 80)),
+          ),
+        ],
+      );
+      final finished = Completer<void>();
+      container.listen(matchCompletionProvider, (previous, next) {
+        if (previous!.contains('match-1') && next.isEmpty) finished.complete();
+      });
+      try {
+        await _seed(database);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        await container.read(sessionStateProvider('session').future);
+        await tester.pumpAndSettle();
+
+        Finder actionFor(String matchId) => find.descendant(
+          of: find.byKey(ValueKey(matchId)),
+          matching: find.byType(TextButton),
+        );
+
+        final firstAction = actionFor('match-1');
+        await tester.tap(firstAction);
+        await tester.pumpAndSettle();
+        expect(repository.calls, 0);
+        await tester.tap(find.text('Complete'));
+        await tester.pumpAndSettle();
+        expect(repository.calls, 1);
+        expect(tester.widget<TextButton>(firstAction).onPressed, isNull);
+        expect(
+          tester.widget<TextButton>(actionFor('match-2')).onPressed,
+          isNotNull,
+        );
+        expect(
+          container.read(waitingQueueProvider('session')).requireValue,
+          isEmpty,
+        );
+
+        final duplicate = container
+            .read(matchCompletionProvider.notifier)
+            .complete('session', 'match-1');
+        expect(repository.calls, 1);
+        repository.release.complete();
+        await duplicate.timeout(const Duration(seconds: 5));
+        await finished.future.timeout(const Duration(seconds: 5));
+        expect(repository.calls, 1);
+      } finally {
+        if (!repository.release.isCompleted) repository.release.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await database.close();
+      }
+    });
+  });
 
   testWidgets('cancel, failed write and retry of an overtime match', (
     tester,
