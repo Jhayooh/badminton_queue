@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:badminton_queue_db/badminton_queue_db.dart';
@@ -112,9 +113,9 @@ void main() {
       await seedDatabase.close();
     }
 
-    for (final seconds in [64, 65, 125]) {
+    for (final millis in [4999, 64999, 65000, 125000]) {
       final database = CourtQueueDatabase(NativeDatabase(file));
-      final now = _start.add(Duration(seconds: seconds));
+      var now = _start.add(Duration(milliseconds: millis));
       final container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWith((ref) => database),
@@ -123,18 +124,41 @@ void main() {
       );
       try {
         final provider = liveMatchesProvider('session');
-        final listener = container.listen(provider, (_, _) {});
+        final overtime = Completer<void>();
+        final listener = container.listen(provider, (_, next) {
+          if (next.value?.firstOrNull?.isOvertime == true &&
+              !overtime.isCompleted) {
+            overtime.complete();
+          }
+        });
         await container.read(sessionStateProvider('session').future);
         final rows = listener.read().requireValue!;
         expect(rows.map((row) => row.courtNumber), [1, 2]);
         expect(rows.first.teamA, 'Alex & Sam');
         expect(rows.first.teamB, 'Jo & Lee');
-        expect(rows.first.elapsed, Duration(seconds: seconds - 5));
+        expect(
+          rows.first.elapsed,
+          Duration(milliseconds: millis < 5000 ? 0 : millis - 5000),
+        );
         expect(rows.first.isPaused, isFalse);
-        expect(rows.first.isOvertime, seconds >= 65);
+        expect(rows.first.isOvertime, millis >= 65000);
         expect(rows.last.elapsed, const Duration(seconds: 30));
         expect(rows.last.isPaused, isTrue);
         expect(rows.last.isOvertime, isFalse);
+        if (millis == 64999) {
+          final changesBefore = await database
+              .customSelect('SELECT total_changes() AS count')
+              .getSingle();
+          now = _start.add(const Duration(seconds: 65));
+          await overtime.future.timeout(const Duration(seconds: 5));
+          final changesAfter = await database
+              .customSelect('SELECT total_changes() AS count')
+              .getSingle();
+          expect(
+            changesAfter.read<int>('count'),
+            changesBefore.read<int>('count'),
+          );
+        }
         expect(
           (await database.select(database.matches).get())
               .where((match) => match.status == MatchStatus.inProgress)
@@ -148,7 +172,7 @@ void main() {
     }
   });
 
-  testWidgets('samples the clock and updates only the running timer', (
+  testWidgets('samples the clock only while the live route is visible', (
     tester,
   ) async {
     final state = await tester.runAsync(() async {
@@ -163,14 +187,30 @@ void main() {
       }
     });
     var now = _start.add(const Duration(seconds: 64));
+    var clockReads = 0;
+    final navigatorKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sessionStateProvider('session')
               .overrideWith((ref) => Stream.value(state)),
-          liveMatchClockProvider.overrideWithValue(() => now),
+          liveMatchClockProvider.overrideWithValue(() {
+            clockReads++;
+            return now;
+          }),
         ],
-        child: const MaterialApp(home: LiveMatchesScreen(sessionId: 'session')),
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          home: const Scaffold(body: Text('Session detail')),
+        ),
+      ),
+    );
+    expect(clockReads, 0);
+    unawaited(
+      navigatorKey.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const LiveMatchesScreen(sessionId: 'session'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -188,8 +228,31 @@ void main() {
     expect(find.text('Overtime'), findsOneWidget);
     expect(find.text('00:30 elapsed'), findsOneWidget);
     expect(find.text('Paused'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    unawaited(
+      navigatorKey.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Covering page')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Covering page'), findsOneWidget);
+    final readsWhileCovered = clockReads;
+    now = _start.add(const Duration(seconds: 87));
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, readsWhileCovered);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('01:22 elapsed'), findsOneWidget);
+    expect(find.text('00:30 elapsed'), findsOneWidget);
+
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Session detail'), findsOneWidget);
+    final readsAfterPop = clockReads;
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, readsAfterPop);
   });
 
   for (final (state, message) in [
@@ -202,6 +265,9 @@ void main() {
           overrides: [
             sessionStateProvider('session')
                 .overrideWith((ref) => Stream.value(state)),
+            liveMatchClockProvider.overrideWithValue(
+              () => throw StateError('A clock sample requires an active match'),
+            ),
           ],
           child: const MaterialApp(
             home: LiveMatchesScreen(sessionId: 'session'),
