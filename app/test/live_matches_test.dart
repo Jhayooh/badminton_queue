@@ -153,16 +153,39 @@ void main() {
           waitingQueueProvider('session'),
           (_, _) {},
         );
+        Future<MatchRow> firstMatch() => (database.select(
+          database.matches,
+        )..where((row) => row.id.equals('match-1'))).getSingle();
+
+        Future<void> expectUnchanged() async {
+          final match = await firstMatch();
+          expect(match.status, MatchStatus.inProgress);
+          expect(match.actualEndAt, isNull);
+          final assignments = await (database.select(
+            database.matchPlayers,
+          )..where((row) => row.matchId.equals('match-1'))).get();
+          expect(
+            assignments.map((assignment) => assignment.isLocked),
+            everyElement(isTrue),
+          );
+          expect(assignments, hasLength(4));
+          expect(
+            await database.select(database.sessionEvents).get(),
+            hasLength(1),
+          );
+          expect(
+            await database.select(database.playerGameHistory).get(),
+            isEmpty,
+          );
+        }
+
         expect(queue.read().requireValue, isEmpty);
         expect(find.text('Overtime'), findsOneWidget);
         await openConfirmation();
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(firstCourt, findsOneWidget);
-        expect(
-          await database.select(database.playerGameHistory).get(),
-          isEmpty,
-        );
+        await expectUnchanged();
 
         Future<void> confirm() async {
           final finished = Completer<void>();
@@ -190,10 +213,7 @@ void main() {
         );
         expect(firstCourt, findsOneWidget);
         expect(queue.read().requireValue, isEmpty);
-        expect(
-          await database.select(database.playerGameHistory).get(),
-          isEmpty,
-        );
+        await expectUnchanged();
 
         await database.customStatement('DROP TRIGGER reject_completion');
         final released = Completer<void>();
@@ -232,10 +252,16 @@ void main() {
           await database.select(database.playerGameHistory).get(),
           hasLength(4),
         );
-        final match = await (database.select(
-          database.matches,
-        )..where((row) => row.id.equals('match-1'))).getSingle();
+        final match = await firstMatch();
+        expect(match.status, MatchStatus.completed);
         expect(match.actualEndAt, now.millisecondsSinceEpoch);
+        final events = await database.select(database.sessionEvents).get();
+        expect(
+          events.where(
+            (event) => event.kind == SessionCommandKind.completeMatch,
+          ),
+          hasLength(1),
+        );
         duplicate.close();
         queueUpdate.close();
         queue.close();
