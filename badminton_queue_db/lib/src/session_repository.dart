@@ -425,7 +425,7 @@ class SessionRepository {
     required List<String> teamB,
     required DateTime now,
     CompatibilityMatrix? matrix,
-    bool organizerApproved = false,
+    ManualMatchApproval? approval,
   }) {
     final assignments = {
       for (final id in teamA) id: MatchTeam.a,
@@ -466,20 +466,28 @@ class SessionRepository {
           );
         }
         final skills = {
-          MatchTeam.a: <SkillLevel>[],
-          MatchTeam.b: <SkillLevel>[],
+          for (final row in roster)
+            row.readTable(members).id: SkillLevel.fromScore(
+              row.readTable(players).skillLevel,
+            ),
         };
-        for (final row in roster) {
-          final team = assignments[row.readTable(members).id]!;
-          skills[team]!.add(
-            SkillLevel.fromScore(row.readTable(players).skillLevel),
-          );
+        ManualMatchPlayer player(String id) =>
+            (membershipId: id, skill: skills[id]!);
+        final ids = assignments.keys.toList();
+        final current = (
+          teamA: (player(ids[0]), player(ids[1])),
+          teamB: (player(ids[2]), player(ids[3])),
+        );
+        final validation = validateManualMatch(
+          [current.teamA.$1.skill, current.teamA.$2.skill],
+          [current.teamB.$1.skill, current.teamB.$2.skill],
+          matrix: matrix,
+        );
+        if (approval != null && approval != current) {
+          throw StaleManualMatchApproval();
         }
-        final validation = SkillCompatibilityValidator(
-          matrix ?? CompatibilityMatrix.seed(),
-        ).validatePlayers(skills[MatchTeam.a]!, skills[MatchTeam.b]!);
         if (validation.isForbidden ||
-            (validation.needsApproval && !organizerApproved)) {
+            (validation.needsApproval && approval == null)) {
           throw StateError(validation.reason);
         }
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/live_matches_provider.dart';
 import '../domain/match_completion.dart';
+import 'manual_match_screen.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
   const LiveMatchesScreen({super.key, required this.sessionId});
@@ -16,7 +17,20 @@ class LiveMatchesScreen extends ConsumerWidget {
     final matches = ref.watch(liveMatchesProvider(sessionId));
     final completing = ref.watch(matchCompletionProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Live matches')),
+      appBar: AppBar(
+        title: const Text('Live matches'),
+        actions: [
+          if (matches.asData?.value != null)
+            TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ManualMatchScreen(sessionId: sessionId),
+                ),
+              ),
+              child: const Text('Manual match'),
+            ),
+        ],
+      ),
       body: matches.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
@@ -46,24 +60,28 @@ class LiveMatchesScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${match.teamA} vs ${match.teamB}'),
-                      Text(_formatElapsed(match.elapsed)),
-                      Text(
-                        [
-                          if (match.isPaused) 'Paused',
-                          if (match.isOvertime) 'Overtime',
-                          if (!match.isPaused && !match.isOvertime) 'Playing',
-                        ].join(' · '),
-                      ),
-                      TextButton(
-                        onPressed: completing.contains(match.id)
-                            ? null
-                            : () => _confirmCompletion(context, ref, match),
-                        child: Text(
-                          completing.contains(match.id)
-                              ? 'Completing…'
-                              : 'Complete match',
+                      if (match.isConfirmed)
+                        const Text('Confirmed')
+                      else ...[
+                        Text(_formatElapsed(match.elapsed)),
+                        Text(
+                          [
+                            if (match.isPaused) 'Paused',
+                            if (match.isOvertime) 'Overtime',
+                            if (!match.isPaused && !match.isOvertime) 'Playing',
+                          ].join(' · '),
                         ),
-                      ),
+                        TextButton(
+                          onPressed: completing.contains(match.id)
+                              ? null
+                              : () => _confirmCompletion(context, ref, match),
+                          child: Text(
+                            completing.contains(match.id)
+                                ? 'Completing…'
+                                : 'Complete match',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
