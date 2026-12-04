@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:badminton_queue/badminton_queue.dart' show PlayerStatus;
+import 'package:badminton_queue/badminton_queue.dart'
+    show CompatibilityMatrix, MatchupRule, PlayerStatus, Verdict;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
@@ -128,6 +129,241 @@ void main() {
     await db.select(db.sessionEvents).get(),
     await db.select(db.appliedCommands).get(),
   ];
+
+  Future<void> confirm({
+    String cmdId = 'confirm',
+    String matchId = 'manual',
+    String sessionId = 'session',
+    String courtId = 'court-1',
+    List<String> teamA = const ['member-0', 'member-1'],
+    List<String> teamB = const ['member-2', 'member-3'],
+    bool approved = false,
+    CompatibilityMatrix? matrix,
+  }) => repository.confirmManualMatch(
+    cmdId: cmdId,
+    sessionId: sessionId,
+    matchId: matchId,
+    courtId: courtId,
+    teamA: teamA,
+    teamB: teamB,
+    organizerApproved: approved,
+    matrix: matrix,
+    now: now,
+  );
+
+  group('manual confirmation', () {
+    test(
+      'persists a startable match and preserves attendance until start',
+      () async {
+        final roster = await db.select(db.playerSessions).get();
+        await confirm();
+
+        final match = await db.select(db.matches).getSingle();
+        expect(match.id, 'manual');
+        expect(match.sessionId, 'session');
+        expect(match.courtId, 'court-1');
+        expect(match.status, MatchStatus.confirmed);
+        expect(match.origin, MatchOrigin.manual);
+        expect(match.actualStartAt, isNull);
+        expect(match.expectedDurationSec, 900);
+        final assignments = await db.select(db.matchPlayers).get();
+        expect(
+          {for (final row in assignments) row.playerSessionId: row.team},
+          {
+            'member-0': MatchTeam.a,
+            'member-1': MatchTeam.a,
+            'member-2': MatchTeam.b,
+            'member-3': MatchTeam.b,
+          },
+        );
+        expect(assignments.map((row) => row.isLocked), everyElement(true));
+        expect(await db.select(db.playerSessions).get(), roster);
+        expect((await db.select(db.sessions).getSingle()).version, 2);
+        final event = await (db.select(
+          db.sessionEvents,
+        )..where((row) => row.cmdId.equals('confirm'))).getSingle();
+        expect(event.kind, SessionCommandKind.confirmManualMatch);
+        expect(event.matchId, match.id);
+        expect(event.occurredAt, now.millisecondsSinceEpoch);
+
+        final beforeReplay = await snapshot();
+        await confirm(matchId: 'different', courtId: 'missing');
+        await confirm(cmdId: 'session', matchId: 'different');
+        expect(await snapshot(), beforeReplay);
+        await start(match.id);
+        expect(
+          (await db.select(db.matches).getSingle()).status,
+          MatchStatus.inProgress,
+        );
+      },
+    );
+
+    test(
+      'revalidates persisted skill on retry even with organizer approval',
+      () async {
+        final player = db.update(db.players)
+          ..where((row) => row.id.equals('player-0'));
+        await player.write(const PlayersCompanion(skillLevel: Value(3)));
+        final needsApproval = await snapshot();
+        await expectLater(confirm(), throwsStateError);
+        expect(await snapshot(), needsApproval);
+
+        await (db.update(db.players)..where((row) => row.id.equals('player-1')))
+            .write(const PlayersCompanion(skillLevel: Value(1)));
+        await player.write(const PlayersCompanion(skillLevel: Value(4)));
+        final forbidden = await snapshot();
+        await expectLater(confirm(approved: true), throwsStateError);
+        expect(await snapshot(), forbidden);
+
+        await player.write(const PlayersCompanion(skillLevel: Value(2)));
+        await confirm(approved: true);
+        expect(
+          (await db.select(db.matches).getSingle()).status,
+          MatchStatus.confirmed,
+        );
+      },
+    );
+
+    test('honors a supplied compatibility matrix', () async {
+      const matrix = CompatibilityMatrix(
+        allowedTeamTypes: {'2-2'},
+        rules: [MatchupRule('2-2', '2-2', Verdict.needsApproval)],
+      );
+      final before = await snapshot();
+      await expectLater(confirm(matrix: matrix), throwsStateError);
+      expect(await snapshot(), before);
+      await confirm(matrix: matrix, approved: true);
+    });
+
+    test('rejects invalid teams and unavailable or removed members', () async {
+      final before = await snapshot();
+      await expectLater(confirm(teamA: ['member-0']), throwsArgumentError);
+      await expectLater(
+        confirm(teamB: ['member-0', 'member-3']),
+        throwsArgumentError,
+      );
+      await expectLater(
+        confirm(teamB: ['missing', 'member-3']),
+        throwsStateError,
+      );
+      expect(await snapshot(), before);
+
+      final member = db.update(db.playerSessions)
+        ..where((row) => row.id.equals('member-0'));
+      for (final status in AttendanceStatus.values.where((s) => !s.isWaiting)) {
+        await member.write(PlayerSessionsCompanion(status: Value(status)));
+        final afterChange = await snapshot();
+        await expectLater(confirm(), throwsStateError);
+        expect(await snapshot(), afterChange);
+      }
+      await member.write(
+        PlayerSessionsCompanion(
+          status: const Value(AttendanceStatus.present),
+          removedAt: Value(now.millisecondsSinceEpoch),
+        ),
+      );
+      final afterRemoval = await snapshot();
+      await expectLater(confirm(), throwsStateError);
+      expect(await snapshot(), afterRemoval);
+    });
+
+    test('rejects invalid court and session state atomically', () async {
+      final before = await snapshot();
+      await expectLater(confirm(courtId: 'missing'), throwsStateError);
+      await expectLater(confirm(sessionId: 'missing'), throwsStateError);
+      expect(await snapshot(), before);
+
+      final source = (await db.select(db.sessions).getSingle()).toCompanion(
+        true,
+      );
+      await db
+          .into(db.sessions)
+          .insert(source.copyWith(id: const Value('other')));
+      await db
+          .into(db.courts)
+          .insert(
+            CourtsCompanion.insert(
+              id: 'other-court',
+              sessionId: 'other',
+              number: 1,
+            ),
+          );
+      final otherSession = await snapshot();
+      await expectLater(confirm(courtId: 'other-court'), throwsStateError);
+      await expectLater(
+        confirm(sessionId: 'other', courtId: 'other-court'),
+        throwsStateError,
+      );
+      expect(await snapshot(), otherSession);
+
+      final session = db.update(db.sessions)
+        ..where((row) => row.id.equals('session'));
+      for (final status in [SessionStatus.planned, SessionStatus.ended]) {
+        await session.write(SessionsCompanion(status: Value(status)));
+        final inactive = await snapshot();
+        await expectLater(confirm(), throwsStateError);
+        expect(await snapshot(), inactive);
+      }
+      await session.write(
+        SessionsCompanion(
+          status: const Value(SessionStatus.active),
+          deletedAt: Value(now.millisecondsSinceEpoch),
+        ),
+      );
+      final deleted = await snapshot();
+      await expectLater(confirm(), throwsStateError);
+      expect(await snapshot(), deleted);
+      await session.write(const SessionsCompanion(deletedAt: Value(null)));
+      await (db.update(db.courts)..where((row) => row.id.equals('court-1')))
+          .write(const CourtsCompanion(isOperational: Value(false)));
+      final closed = await snapshot();
+      await expectLater(confirm(), throwsStateError);
+      expect(await snapshot(), closed);
+    });
+
+    test(
+      'rolls back a late event failure and retries with the same ID',
+      () async {
+        await db.customStatement("""
+        CREATE TRIGGER reject_manual_event BEFORE INSERT ON session_events
+        WHEN NEW.kind = 'confirmManualMatch'
+        BEGIN SELECT RAISE(ABORT, 'manual event rejected'); END
+      """);
+        final before = await snapshot();
+        await expectLater(
+          confirm(),
+          throwsA(containsSqlError('manual event rejected')),
+        );
+        expect(await snapshot(), before);
+        await db.customStatement('DROP TRIGGER reject_manual_event');
+        await confirm();
+        expect(await db.select(db.matchPlayers).get(), hasLength(4));
+      },
+    );
+
+    test('only one competing confirmation locks a shared member', () async {
+      final results = await Future.wait([
+        confirm().then<Object?>((_) => null, onError: (Object error) => error),
+        confirm(
+          cmdId: 'competing',
+          matchId: 'second',
+          courtId: 'court-2',
+          teamA: ['member-4', 'member-5'],
+          teamB: ['member-6', 'member-3'],
+        ).then<Object?>((_) => null, onError: (Object error) => error),
+      ]);
+      expect(results.whereType<Object>(), [
+        containsSqlError(
+          'UNIQUE constraint failed: match_players.player_session_id',
+        ),
+      ]);
+      expect(await db.select(db.matches).get(), hasLength(1));
+      expect(await db.select(db.matchPlayers).get(), hasLength(4));
+      expect((await db.select(db.sessions).getSingle()).version, 2);
+      expect(await db.select(db.sessionEvents).get(), hasLength(2));
+      expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    });
+  });
 
   test(
     'session snapshot follows courts, assignments and live match commits',
