@@ -95,6 +95,48 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
 }
 
 void main() {
+  testWidgets('adds committed courts and shows validation and write errors', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    await _openRoster(tester, db);
+    await tester.ensureVisible(find.text('Add court'));
+    await _tap(tester, 'Add court');
+    final field = find.byType(TextField);
+
+    await tester.enterText(field, '-1');
+    await _tap(tester, 'Add');
+    expect(find.text('Enter a positive whole number.'), findsOneWidget);
+
+    await db.customStatement("""
+      CREATE TRIGGER reject_court_event BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'addCourt'
+      BEGIN SELECT RAISE(ABORT, 'test court event failure'); END
+    """);
+    await tester.enterText(field, '2');
+    await _tap(tester, 'Add');
+    expect(find.text('Could not add court. Try again.'), findsOneWidget);
+    expect(await db.select(db.courts).get(), isEmpty);
+
+    await db.customStatement('DROP TRIGGER reject_court_event');
+    await _tap(tester, 'Add');
+    expect(find.text('Court 2'), findsOneWidget);
+    expect((await db.select(db.courts).getSingle()).isOperational, isTrue);
+
+    await _tap(tester, 'Add court');
+    await tester.enterText(field, '2');
+    await _tap(tester, 'Add');
+    expect(
+      find.text('Court 2 already exists in this session.'),
+      findsOneWidget,
+    );
+    await _tap(tester, 'Cancel');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Friday doubles');
+    expect(find.text('Court 2'), findsOneWidget);
+  });
+
   testWidgets('opens live matches from session detail', (tester) async {
     final db = await _open(tester);
     await _openRoster(tester, db);

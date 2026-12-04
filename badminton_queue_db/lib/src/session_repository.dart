@@ -380,6 +380,40 @@ class SessionRepository {
     },
   );
 
+  Future<void> addCourt({
+    required String cmdId,
+    required String sessionId,
+    required String courtId,
+    required int number,
+    required DateTime now,
+  }) =>
+      _runCommand(cmdId, sessionId, SessionCommandKind.addCourt, now, () async {
+        if (number <= 0) {
+          throw ArgumentError.value(number, 'number', 'Must be positive');
+        }
+        // The command claim has already acquired SQLite's single writer lock.
+        final courts = _db.courts;
+        final existing =
+            await (_db.select(courts)
+                  ..where(
+                    (row) =>
+                        row.sessionId.equals(sessionId) &
+                        row.number.equals(number),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        if (existing != null) throw DuplicateCourtNumberException(number);
+        await _db
+            .into(courts)
+            .insert(
+              CourtsCompanion.insert(
+                id: courtId,
+                sessionId: sessionId,
+                number: number,
+              ),
+            );
+      });
+
   /// Starts a previously confirmed doubles match using its stored assignments.
   Future<void> startMatch({
     required String cmdId,
@@ -611,6 +645,10 @@ class SessionRepository {
       final session = await _session(sessionId).getSingleOrNull();
       if (session == null) {
         throw StateError('Session $sessionId does not exist');
+      }
+      if (kind == SessionCommandKind.addCourt &&
+          session.status == SessionStatus.ended) {
+        throw StateError('Session $sessionId has ended');
       }
       if (kind == SessionCommandKind.startMatch &&
           session.status != SessionStatus.active) {

@@ -13,10 +13,12 @@ void main() {
   SessionDetails details({
     int minutes = 15,
     String name = 'Doubles',
+    SessionStatus sessionStatus = SessionStatus.planned,
     DateTime? actualStartAt,
     DateTime? actualEndAt,
   }) => SessionDetails(
     name: name,
+    status: sessionStatus,
     plannedStartAt: start,
     plannedEndAt: end,
     defaultMatchDurationMinutes: minutes,
@@ -61,6 +63,78 @@ void main() {
         status: value,
         now: now,
       );
+
+  test('court commands serialize, roll back failures and persist', () async {
+    final directory = await Directory.systemTemp.createTemp('courts_test');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/courts.sqlite');
+    db = CourtQueueDatabase(NativeDatabase(file));
+    addTearDown(() => db.close());
+    sessions = SessionRepository(db);
+    await create();
+    final initialSession = (await sessions.watchSession('session').first)!;
+    await create(cmdId: 'create-other', id: 'other');
+    await sessions.createSession(
+      cmdId: 'create-ended',
+      sessionId: 'ended',
+      details: details(
+        sessionStatus: SessionStatus.ended,
+        actualStartAt: start,
+        actualEndAt: end,
+      ),
+      now: end,
+    );
+
+    Future<void> addCourt(String cmd, String session, int number) =>
+        sessions.addCourt(
+          cmdId: cmd,
+          sessionId: session,
+          courtId: 'court-$cmd',
+          number: number,
+          now: start,
+        );
+
+    await expectLater(addCourt('retry', 'session', 0), throwsArgumentError);
+    await expectLater(addCourt('missing', 'missing', 1), throwsStateError);
+    await expectLater(addCourt('ended', 'ended', 1), throwsStateError);
+    await addCourt('retry', 'session', 2);
+    await addCourt('retry', 'missing', 0);
+    await addCourt('create', 'session', 3);
+
+    Future<String> compete(String cmd) async {
+      try {
+        await addCourt(cmd, 'session', 1);
+        return cmd;
+      } on DuplicateCourtNumberException {
+        return '';
+      }
+    }
+
+    final results = await Future.wait([compete('a'), compete('b')]);
+    expect(results.where((id) => id.isNotEmpty), hasLength(1));
+    await addCourt(results.first.isEmpty ? 'a' : 'b', 'other', 1);
+
+    final session = await sessions.watchSession('session').first;
+    expect(session!.version, initialSession.version + 2);
+    final events = await db.select(db.sessionEvents).get();
+    expect(
+      events.where(
+        (event) =>
+            event.sessionId == 'session' &&
+            event.kind == SessionCommandKind.addCourt,
+      ),
+      hasLength(2),
+    );
+    await db.close();
+    db = CourtQueueDatabase(NativeDatabase(file));
+    final reopened = await SessionRepository(db)
+        .watchSessionState('session')
+        .first;
+    expect(reopened!.courts.map((court) => court.number), [1, 2]);
+    expect(reopened.courts.every((court) => court.isOperational), isTrue);
+    final other = await SessionRepository(db).watchSessionState('other').first;
+    expect(other!.courts.single.number, 1);
+  });
 
   test(
     'watched session state follows committed session, roster and profile changes',

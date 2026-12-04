@@ -26,6 +26,13 @@ enum SessionCommandKind {
   removePlayer,
   startMatch,
   completeMatch,
+  addCourt,
+}
+
+class DuplicateCourtNumberException implements Exception {
+  const DuplicateCourtNumberException(this.number);
+
+  final int number;
 }
 
 class SessionDetails {
