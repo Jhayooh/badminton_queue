@@ -130,6 +130,17 @@ void main() {
     await db.select(db.appliedCommands).get(),
   ];
 
+  ManualMatchApproval approvalFor(int first, int second) => (
+    teamA: (
+      (membershipId: 'member-0', skill: SkillLevel.fromScore(first)),
+      (membershipId: 'member-1', skill: SkillLevel.fromScore(second)),
+    ),
+    teamB: (
+      (membershipId: 'member-2', skill: SkillLevel.fromScore(2)),
+      (membershipId: 'member-3', skill: SkillLevel.fromScore(2)),
+    ),
+  );
+
   Future<void> confirm({
     String cmdId = 'confirm',
     String matchId = 'manual',
@@ -137,7 +148,7 @@ void main() {
     String courtId = 'court-1',
     List<String> teamA = const ['member-0', 'member-1'],
     List<String> teamB = const ['member-2', 'member-3'],
-    bool approved = false,
+    ManualMatchApproval? approval,
     CompatibilityMatrix? matrix,
   }) => repository.confirmManualMatch(
     cmdId: cmdId,
@@ -146,7 +157,7 @@ void main() {
     courtId: courtId,
     teamA: teamA,
     teamB: teamB,
-    organizerApproved: approved,
+    approval: approval,
     matrix: matrix,
     now: now,
   );
@@ -212,11 +223,14 @@ void main() {
             .write(const PlayersCompanion(skillLevel: Value(1)));
         await player.write(const PlayersCompanion(skillLevel: Value(4)));
         final forbidden = await snapshot();
-        await expectLater(confirm(approved: true), throwsStateError);
+        await expectLater(
+          confirm(approval: approvalFor(4, 1)),
+          throwsStateError,
+        );
         expect(await snapshot(), forbidden);
 
         await player.write(const PlayersCompanion(skillLevel: Value(2)));
-        await confirm(approved: true);
+        await confirm(approval: approvalFor(2, 1));
         expect(
           (await db.select(db.matches).getSingle()).status,
           MatchStatus.confirmed,
@@ -232,8 +246,32 @@ void main() {
       final before = await snapshot();
       await expectLater(confirm(matrix: matrix), throwsStateError);
       expect(await snapshot(), before);
-      await confirm(matrix: matrix, approved: true);
+      await confirm(matrix: matrix, approval: approvalFor(2, 2));
     });
+
+    test(
+      'rejects stale approval when the new skills also require approval',
+      () async {
+        final player = db.update(db.players)
+          ..where((row) => row.id.equals('player-0'));
+        await player.write(const PlayersCompanion(skillLevel: Value(1)));
+        final approved = approvalFor(1, 2);
+        await player.write(const PlayersCompanion(skillLevel: Value(3)));
+        final before = await snapshot();
+        await expectLater(
+          confirm(approval: approved),
+          throwsA(isA<StaleManualMatchApproval>()),
+        );
+        expect(await snapshot(), before);
+        await expectLater(confirm(), throwsStateError);
+        expect(await snapshot(), before);
+        await confirm(approval: approvalFor(3, 2));
+        expect(
+          (await db.select(db.matches).getSingle()).status,
+          MatchStatus.confirmed,
+        );
+      },
+    );
 
     test('rejects invalid teams and unavailable or removed members', () async {
       final before = await snapshot();

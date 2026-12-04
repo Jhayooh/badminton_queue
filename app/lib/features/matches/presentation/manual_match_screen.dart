@@ -1,3 +1,4 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,9 +18,9 @@ class ManualMatchScreen extends ConsumerStatefulWidget {
 class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
   final _slots = List<String?>.filled(4, null);
   String? _court;
-  String? _approval;
+  ManualMatchApproval? _approval;
   bool _saving = false;
-  bool _failed = false;
+  String? _error;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +48,8 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
 
   Widget _buildForm(ManualMatchOptions options) {
     final preview = options.preview(_slots);
-    final approvalRequired = preview?.needsApproval ?? false;
+    final approvalRequired = preview?.validation.needsApproval ?? false;
+    final currentApproval = _approval == preview?.lineup ? _approval : null;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -71,25 +73,24 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
           const Text('Four available, unassigned players are required.'),
         for (var index = 0; index < _slots.length; index++)
           _playerDropdown(options, index),
-        if (preview != null) Text(preview.reason),
+        if (preview != null) Text(preview.validation.reason),
         if (approvalRequired)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('I approve this matchup'),
-            value: _approval == preview!.reason,
+            value: currentApproval != null,
             onChanged: _saving
                 ? null
                 : (approved) => setState(() {
-                    _approval = approved == true ? preview.reason : null;
+                    _approval = approved == true ? preview!.lineup : null;
+                    _error = null;
                   }),
           ),
-        if (_failed)
-          const Text(
-            'Could not confirm match. Check your selections and try again.',
-          ),
+        if (_error case final error?) Text(error),
         FilledButton(
-          onPressed: !_saving && options.canConfirm(_court, preview, _approval)
-              ? _confirm
+          onPressed:
+              !_saving && options.canConfirm(_court, preview, currentApproval)
+              ? () => _confirm(currentApproval)
               : null,
           child: Text(_saving ? 'Confirming…' : 'Confirm match'),
         ),
@@ -131,11 +132,11 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
     );
   }
 
-  Future<void> _confirm() async {
+  Future<void> _confirm(ManualMatchApproval? approval) async {
     if (_saving) return;
     setState(() {
       _saving = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await ref
@@ -144,14 +145,22 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
             sessionId: widget.sessionId,
             courtId: _court!,
             slots: List.unmodifiable(_slots),
-            approval: _approval,
+            approval: approval,
           );
       if (mounted) Navigator.of(context).pop();
+    } on StaleManualMatchApproval catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _approval = null;
+        _error = error.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _failed = true;
+        _error =
+            'Could not confirm match. Check your selections and try again.';
       });
     }
   }

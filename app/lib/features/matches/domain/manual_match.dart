@@ -27,27 +27,47 @@ final manualMatchOptionsProvider = Provider.autoDispose
       });
     });
 
+typedef ManualMatchPreview = ({
+  MatchValidation validation,
+  ManualMatchApproval lineup,
+});
+
 class ManualMatchOptions {
   const ManualMatchOptions({required this.courts, required this.players});
 
   final Map<String, int> courts;
   final Map<String, ({String name, SkillLevel skill})> players;
 
-  MatchValidation? preview(List<String?> slots) {
+  ManualMatchPreview? preview(List<String?> slots) {
     if (slots.length != 4 ||
         slots.toSet().length != 4 ||
         !slots.every(players.containsKey)) {
       return null;
     }
-    final skills = [for (final id in slots) players[id]!.skill];
-    return validateManualMatch(skills.sublist(0, 2), skills.sublist(2));
+    ManualMatchPlayer player(String id) =>
+        (membershipId: id, skill: players[id]!.skill);
+    final lineup = (
+      teamA: (player(slots[0]!), player(slots[1]!)),
+      teamB: (player(slots[2]!), player(slots[3]!)),
+    );
+    return (
+      lineup: lineup,
+      validation: validateManualMatch(
+        [lineup.teamA.$1.skill, lineup.teamA.$2.skill],
+        [lineup.teamB.$1.skill, lineup.teamB.$2.skill],
+      ),
+    );
   }
 
-  bool canConfirm(String? court, MatchValidation? preview, String? approval) =>
+  bool canConfirm(
+    String? court,
+    ManualMatchPreview? preview,
+    ManualMatchApproval? approval,
+  ) =>
       courts.containsKey(court) &&
       preview != null &&
-      (preview.isAllowed ||
-          (preview.needsApproval && approval == preview.reason));
+      (preview.validation.isAllowed ||
+          (preview.validation.needsApproval && approval == preview.lineup));
 }
 
 final manualMatchCommandsProvider = NotifierProvider<ManualMatchCommands, void>(
@@ -64,7 +84,7 @@ class ManualMatchCommands extends Notifier<void> {
     required String sessionId,
     required String courtId,
     required List<String?> slots,
-    required String? approval,
+    required ManualMatchApproval? approval,
   }) async {
     final repository = await ref.read(sessionRepositoryProvider.future);
     final options = ref
@@ -72,6 +92,9 @@ class ManualMatchCommands extends Notifier<void> {
         .asData
         ?.value;
     final preview = options?.preview(slots);
+    if (approval != null && approval != preview?.lineup) {
+      throw StaleManualMatchApproval();
+    }
     if (options == null || !options.canConfirm(courtId, preview, approval)) {
       throw StateError('The match selection is no longer eligible.');
     }
@@ -84,7 +107,7 @@ class ManualMatchCommands extends Notifier<void> {
       teamA: players.sublist(0, 2),
       teamB: players.sublist(2),
       now: ref.read(liveMatchClockProvider)().toUtc(),
-      organizerApproved: preview!.needsApproval,
+      approval: approval,
     );
   }
 }

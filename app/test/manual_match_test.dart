@@ -13,6 +13,43 @@ const _session = 'session';
 const _names = ['Alex', 'Bea', 'Casey', 'Dee', 'Eli', 'Fran'];
 const _skills = [1, 2, 2, 2, 3, 4];
 
+class _SkillChangingRepository extends SessionRepository {
+  _SkillChangingRepository(this.db) : super(db);
+
+  final CourtQueueDatabase db;
+  bool changeSkillBeforeConfirmation = false;
+
+  @override
+  Future<void> confirmManualMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required String courtId,
+    required List<String> teamA,
+    required List<String> teamB,
+    required DateTime now,
+    CompatibilityMatrix? matrix,
+    ManualMatchApproval? approval,
+  }) async {
+    if (changeSkillBeforeConfirmation) {
+      changeSkillBeforeConfirmation = false;
+      await (db.update(db.players)..where((row) => row.id.equals('profile-0')))
+          .write(const PlayersCompanion(skillLevel: Value(1)));
+    }
+    await super.confirmManualMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      courtId: courtId,
+      teamA: teamA,
+      teamB: teamB,
+      now: now,
+      matrix: matrix,
+      approval: approval,
+    );
+  }
+}
+
 Future<void> _seed(CourtQueueDatabase db) async {
   final now = DateTime.utc(2026, 12, 4);
   await SessionRepository(db).createSession(
@@ -93,8 +130,12 @@ void main() {
       (tester) async {
         await tester.runAsync(() async {
           final db = CourtQueueDatabase(NativeDatabase.memory());
+          final repository = _SkillChangingRepository(db);
           final container = ProviderContainer(
-            overrides: [databaseProvider.overrideWith((ref) => db)],
+            overrides: [
+              databaseProvider.overrideWith((ref) => db),
+              sessionRepositoryProvider.overrideWith((ref) => repository),
+            ],
           );
           try {
             await _seed(db);
@@ -210,6 +251,28 @@ void main() {
                 isTrue,
               );
               await db.customStatement('DROP TRIGGER reject_confirmation');
+
+              repository.changeSkillBeforeConfirmation = true;
+              await tester.tap(_confirm);
+              await _pumpUntil(
+                tester,
+                find.textContaining('The matchup changed'),
+              );
+              await _pumpUntil(
+                tester,
+                find.text('Organizer approval needed: 1-2 vs 2-2'),
+              );
+              expect(await db.select(db.matches).get(), isEmpty);
+              expect(await db.select(db.matchPlayers).get(), isEmpty);
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              expect(
+                tester
+                    .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                    .value,
+                isFalse,
+              );
+              await tester.tap(find.text('I approve this matchup'));
+              await tester.pumpAndSettle();
             }
 
             await tester.tap(_confirm);
