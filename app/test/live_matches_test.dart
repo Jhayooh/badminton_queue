@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
+import 'package:court_queue/features/matches/domain/match_completion.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -84,6 +86,7 @@ Future<void> _seed(CourtQueueDatabase db) async {
               matchId: matchId,
               playerSessionId: id,
               team: index < 2 ? MatchTeam.a : MatchTeam.b,
+              isLocked: const Value(true),
             ),
           );
     }
@@ -103,6 +106,146 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('cancel, failed write and retry of an overtime match', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final database = CourtQueueDatabase(NativeDatabase.memory());
+      final now = _start.add(const Duration(seconds: 80));
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWith((ref) => database),
+          liveMatchClockProvider.overrideWithValue(now.toLocal),
+        ],
+      );
+      try {
+        await _seed(database);
+        await database.customStatement('''
+          CREATE TRIGGER reject_completion BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'completeMatch'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        ''');
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        final snapshot = sessionStateProvider('session');
+        await container.read(snapshot.future);
+        await tester.pumpAndSettle();
+
+        final firstCourt = find.byKey(const ValueKey('match-1'));
+        final completeMatch = find.descendant(
+          of: firstCourt,
+          matching: find.text('Complete match'),
+        );
+        Future<void> openConfirmation() async {
+          await tester.tap(completeMatch);
+          await tester.pumpAndSettle();
+          expect(find.text('Complete this match?'), findsOneWidget);
+        }
+
+        final queue = container.listen(
+          waitingQueueProvider('session'),
+          (_, _) {},
+        );
+        expect(queue.read().requireValue, isEmpty);
+        expect(find.text('Overtime'), findsOneWidget);
+        await openConfirmation();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(firstCourt, findsOneWidget);
+        expect(
+          await database.select(database.playerGameHistory).get(),
+          isEmpty,
+        );
+
+        Future<void> confirm() async {
+          final finished = Completer<void>();
+          final listener = container.listen(matchCompletionProvider, (
+            before,
+            after,
+          ) {
+            if (before!.contains('match-1') && after.isEmpty)
+              finished.complete();
+          });
+          try {
+            await tester.tap(find.text('Complete'));
+            await finished.future.timeout(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          } finally {
+            listener.close();
+          }
+        }
+
+        await openConfirmation();
+        await confirm();
+        expect(
+          find.text('Could not complete match. Try again.'),
+          findsOneWidget,
+        );
+        expect(firstCourt, findsOneWidget);
+        expect(queue.read().requireValue, isEmpty);
+        expect(
+          await database.select(database.playerGameHistory).get(),
+          isEmpty,
+        );
+
+        await database.customStatement('DROP TRIGGER reject_completion');
+        final released = Completer<void>();
+        final queueUpdate = container.listen(waitingQueueProvider('session'), (
+          _,
+          next,
+        ) {
+          if (next.value?.length == 4 && !released.isCompleted)
+            released.complete();
+        });
+        final duplicate = container.listen(matchCompletionProvider, (
+          before,
+          after,
+        ) {
+          if (before!.isEmpty && after.contains('match-1')) {
+            unawaited(
+              container
+                  .read(matchCompletionProvider.notifier)
+                  .complete('session', 'match-1'),
+            );
+          }
+        });
+        await openConfirmation();
+        await confirm();
+        await released.future.timeout(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(firstCourt, findsNothing);
+        expect(find.text('Court 2'), findsOneWidget);
+        expect(queue.read().requireValue!.map((player) => player.name), [
+          'Alex',
+          'Sam',
+          'Jo',
+          'Lee',
+        ]);
+        expect(
+          await database.select(database.playerGameHistory).get(),
+          hasLength(4),
+        );
+        final match = await (database.select(
+          database.matches,
+        )..where((row) => row.id.equals('match-1'))).getSingle();
+        expect(match.actualEndAt, now.millisecondsSinceEpoch);
+        duplicate.close();
+        queueUpdate.close();
+        queue.close();
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await database.close();
+      }
+    });
+  });
 
   test('elapsed, pause and overtime recover from the SQLite file', () async {
     final directory = await Directory.systemTemp.createTemp('live-matches-');
