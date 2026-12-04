@@ -64,6 +64,75 @@ void main() {
         now: now,
       );
 
+  test(
+    'competing court writes across SQLite connections stay unique',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('court_writers');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/courts.sqlite');
+      final first = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(first.close);
+      sessions = SessionRepository(first);
+      await create();
+
+      final second = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(second.close);
+      final competitor = SessionRepository(second);
+      final baseline =
+          (await competitor.watchSession('session').first)!.version;
+
+      Future<void> addNumber(SessionRepository repository, String id) =>
+          repository.addCourt(
+            cmdId: id,
+            sessionId: 'session',
+            courtId: 'court-$id',
+            number: 1,
+            now: start,
+          );
+
+      final written = Completer<void>();
+      final release = Completer<void>();
+      final transaction = first.transaction(() async {
+        try {
+          await addNumber(sessions, 'first');
+          written.complete();
+          await release.future;
+        } catch (error, stack) {
+          if (!written.isCompleted) written.completeError(error, stack);
+          rethrow;
+        }
+      });
+      try {
+        await written.future;
+        expect(await second.select(second.courts).get(), isEmpty);
+        await expectLater(
+          addNumber(competitor, 'second'),
+          throwsA(
+            isA<SqliteException>().having(
+              (error) => error.resultCode,
+              'SQLite result code',
+              5, // SQLITE_BUSY
+            ),
+          ),
+        );
+      } finally {
+        release.complete();
+        await transaction;
+      }
+
+      await expectLater(
+        addNumber(competitor, 'second'),
+        throwsA(isA<DuplicateCourtNumberException>()),
+      );
+      final committed = await competitor.watchSessionState('session').first;
+      expect(committed!.courts.single.id, 'court-first');
+      expect(
+        (await second.select(second.sessions).getSingle()).version,
+        baseline + 1,
+      );
+    },
+  );
+
   test('court commands serialize, roll back failures and persist', () async {
     final directory = await Directory.systemTemp.createTemp('courts_test');
     addTearDown(() => directory.delete(recursive: true));
@@ -127,9 +196,9 @@ void main() {
     );
     await db.close();
     db = CourtQueueDatabase(NativeDatabase(file));
-    final reopened = await SessionRepository(db)
-        .watchSessionState('session')
-        .first;
+    final reopened = await SessionRepository(
+      db,
+    ).watchSessionState('session').first;
     expect(reopened!.courts.map((court) => court.number), [1, 2]);
     expect(reopened.courts.every((court) => court.isOperational), isTrue);
     final other = await SessionRepository(db).watchSessionState('other').first;
