@@ -341,6 +341,16 @@ void main() {
       },
     );
 
+    test('concurrent replay of one command applies it once', () async {
+      await Future.wait([confirm(), confirm()]);
+
+      expect((await db.select(db.matches).getSingle()).id, 'manual');
+      expect(await db.select(db.matchPlayers).get(), hasLength(4));
+      expect((await db.select(db.sessions).getSingle()).version, 2);
+      expect(await db.select(db.sessionEvents).get(), hasLength(2));
+      expect(await db.select(db.appliedCommands).get(), hasLength(2));
+    });
+
     test('only one competing confirmation locks a shared member', () async {
       final results = await Future.wait([
         confirm().then<Object?>((_) => null, onError: (Object error) => error),
