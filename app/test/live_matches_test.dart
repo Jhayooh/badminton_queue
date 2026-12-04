@@ -308,6 +308,10 @@ void main() {
           expect(match.status, MatchStatus.inProgress);
           expect(match.courtId, court);
           expect(match.actualStartAt, now.millisecondsSinceEpoch);
+          // Move the clock farther than one sampling tick. The timer must use
+          // the committed timestamp even when the clock jumps after start.
+          now = now.add(const Duration(seconds: 17));
+          await awaitText('00:17 elapsed');
           final events = await db.select(db.sessionEvents).get();
           expect(
             events.where(
