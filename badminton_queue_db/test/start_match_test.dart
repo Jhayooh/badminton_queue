@@ -916,6 +916,85 @@ void main() {
     expect(match.pausedTotalMs, 10000);
   });
 
+  test('same-millisecond pause and resume accrue no paused time', () async {
+    await seedMatch('live');
+    await start('live');
+    final version = (await db.select(db.sessions).getSingle()).version;
+
+    await pause('same-pause', now);
+    final paused = await db.select(db.matches).getSingle();
+    expect(paused.pausedAt, now.millisecondsSinceEpoch);
+    expect(paused.pausedTotalMs, 0);
+
+    await resume('same-resume', now.add(const Duration(microseconds: 999)));
+    final running = await db.select(db.matches).getSingle();
+    expect(running.pausedAt, isNull);
+    expect(running.pausedTotalMs, 0);
+    expect(running.actualStartAt, paused.actualStartAt);
+    expect((await db.select(db.sessions).getSingle()).version, version + 2);
+    final events = await (db.select(
+      db.sessionEvents,
+    )..where((row) => row.cmdId.isIn(['same-pause', 'same-resume']))).get();
+    expect(events, hasLength(2));
+    expect(
+      events.map((event) => event.occurredAt),
+      everyElement(now.millisecondsSinceEpoch),
+    );
+  });
+
+  for (final resumeFirst in [true, false]) {
+    test(
+      'competing resume and completion (resume first: $resumeFirst)',
+      () async {
+        await seedMatch('live');
+        await start('live');
+        await pause('pause', now.add(const Duration(seconds: 10)));
+        final version = (await db.select(db.sessions).getSingle()).version;
+        final resumedAt = now.add(const Duration(seconds: 15));
+        final endedAt = now.add(const Duration(seconds: 20));
+        Future<void> finish() => repository.completeMatch(
+          cmdId: 'complete',
+          sessionId: 'session',
+          matchId: 'live',
+          now: endedAt,
+        );
+        Future<void> unpause() => resume('resume', resumedAt);
+        Future<Object?> outcome(Future<void> Function() command) => command()
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        final results = await Future.wait([
+          outcome(resumeFirst ? unpause : finish),
+          outcome(resumeFirst ? finish : unpause),
+        ]);
+        expect(results, [null, resumeFirst ? null : isA<StateError>()]);
+
+        final match = await db.select(db.matches).getSingle();
+        expect(match.status, MatchStatus.completed);
+        expect(match.actualEndAt, endedAt.millisecondsSinceEpoch);
+        expect(match.pausedAt, isNull);
+        expect(match.pausedTotalMs, resumeFirst ? 5000 : 10000);
+        expect(match.playedDurationMs, resumeFirst ? 15000 : 10000);
+        expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+        expect(
+          (await db.select(db.matchPlayers).get()).map((row) => row.isLocked),
+          everyElement(isFalse),
+        );
+        expect(
+          (await db.select(db.sessions).getSingle()).version,
+          version + (resumeFirst ? 2 : 1),
+        );
+        final after = await snapshot();
+        await finish();
+        if (resumeFirst) {
+          await unpause();
+        } else {
+          await expectLater(unpause(), throwsStateError);
+        }
+        expect(await snapshot(), after);
+      },
+    );
+  }
+
   group('completeMatch', () {
     final end = now.add(const Duration(minutes: 10, milliseconds: 123));
 
