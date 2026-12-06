@@ -111,6 +111,8 @@ Future<void> _pickEndTime(
 Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
   await tester.tap(_endButton());
   await tester.pumpAndSettle();
+  expect(find.byType(DatePickerDialog), findsOneWidget);
+  expect(find.byType(TimePickerDialog), findsNothing);
   await tester.tap(find.byTooltip('Switch to input'));
   await tester.pumpAndSettle();
   await tester.enterText(
@@ -118,6 +120,8 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
     '${date.month}/${date.day}/${date.year}',
   );
   await _tap(tester, 'OK');
+  expect(find.byType(TimePickerDialog), findsOneWidget);
+  expect(find.byType(DatePickerDialog), findsNothing);
   await _tap(tester, 'OK');
 }
 
@@ -126,6 +130,14 @@ void main() {
     final start = DateTime(2026, 1, 15, 9, 30, 45);
     final db = await _open(tester, start: start);
     await _tap(tester, 'Create session');
+    expect(
+      tester.getCenter(_endButton()).dy,
+      greaterThan(tester.getCenter(_field('Session name')).dy),
+    );
+    expect(
+      tester.getCenter(_endButton()).dy,
+      lessThan(tester.getCenter(_field('Default match duration (minutes)')).dy),
+    );
     await tester.enterText(_field('Session name'), 'Morning doubles');
 
     await _pickEndTime(tester, '10', '15');
@@ -191,6 +203,18 @@ void main() {
     );
     await _tap(tester, 'Save');
     expect(await db.select(db.sessions).get(), isEmpty);
+
+    await _pickEndTime(tester, '9', '31');
+    expect(
+      find.text('Planned end must be after the planned start.'),
+      findsNothing,
+    );
+    await _tap(tester, 'Save');
+    final session = await db.select(db.sessions).getSingle();
+    expect(
+      session.plannedEndAt,
+      DateTime(2026, 1, 15, 9, 31).toUtc().millisecondsSinceEpoch,
+    );
   });
 
   testWidgets('adds committed courts and shows validation and write errors', (
