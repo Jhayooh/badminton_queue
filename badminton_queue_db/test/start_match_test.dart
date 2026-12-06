@@ -1177,6 +1177,62 @@ void main() {
     );
   });
 
+  group('competing cancellation and completion', () {
+    for (final cancelFirst in [true, false]) {
+      test(
+        'only the first command commits (cancel first: $cancelFirst)',
+        () async {
+          await seedMatch('first');
+          await start('first');
+          final end = now.add(const Duration(minutes: 10));
+          Future<void> cancel() => repository.cancelMatch(
+            cmdId: 'cancel',
+            sessionId: 'session',
+            matchId: 'first',
+            now: end,
+          );
+          Future<void> complete() => repository.completeMatch(
+            cmdId: 'complete',
+            sessionId: 'session',
+            matchId: 'first',
+            now: end,
+          );
+          final winner = cancelFirst ? cancel : complete;
+          final loser = cancelFirst ? complete : cancel;
+          await Future.wait([
+            winner(),
+            expectLater(loser(), throwsStateError),
+            winner(),
+          ]);
+
+          final match = await db.select(db.matches).getSingle();
+          expect(
+            match.status,
+            cancelFirst ? MatchStatus.cancelled : MatchStatus.completed,
+          );
+          expect(
+            await db.select(db.playerGameHistory).get(),
+            hasLength(cancelFirst ? 0 : 4),
+          );
+          expect(await db.select(db.appliedCommands).get(), hasLength(3));
+          final events = await db.select(db.sessionEvents).get();
+          expect(events, hasLength(3));
+          expect(
+            events
+                .where((event) => event.matchId == 'first')
+                .map((event) => event.kind),
+            [
+              cancelFirst
+                  ? SessionCommandKind.cancelMatch
+                  : SessionCommandKind.completeMatch,
+            ],
+          );
+          expect((await db.select(db.sessions).getSingle()).version, 3);
+        },
+      );
+    }
+  });
+
   group('completeMatch', () {
     final end = now.add(const Duration(minutes: 10, milliseconds: 123));
 
