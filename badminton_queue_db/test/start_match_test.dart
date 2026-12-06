@@ -1023,6 +1023,160 @@ void main() {
     );
   }
 
+  group('cancelMatch', () {
+    final end = now.add(const Duration(minutes: 10));
+
+    Future<void> cancel({
+      String cmdId = 'cancel',
+      String matchId = 'first',
+      String sessionId = 'session',
+      DateTime? at,
+    }) => repository.cancelMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      now: at ?? end,
+    );
+
+    for (final status in [MatchStatus.confirmed, MatchStatus.ready]) {
+      test('cancels a $status match and preserves queue timestamps', () async {
+        await seedMatch('first', status: status, locked: true);
+        final members = await db.select(db.playerSessions).get();
+        final teams = await db.select(db.matchPlayers).get();
+        final before = await snapshot();
+        await cancel(cmdId: 'session');
+        expect(await snapshot(), before);
+
+        await cancel();
+        final match = await db.select(db.matches).getSingle();
+        expect(match.status, MatchStatus.cancelled);
+        expect(match.courtId, 'court-1');
+        expect(match.actualStartAt, isNull);
+        expect(match.actualEndAt, isNull);
+        expect(await db.select(db.playerSessions).get(), members);
+        expect(await db.select(db.matchPlayers).get(), [
+          for (final row in teams) row.copyWith(isLocked: false),
+        ]);
+        expect(await db.select(db.playerGameHistory).get(), isEmpty);
+
+        final event = await (db.select(
+          db.sessionEvents,
+        )..where((row) => row.cmdId.equals('cancel'))).getSingle();
+        expect(event.kind, SessionCommandKind.cancelMatch);
+        expect(event.sessionId, 'session');
+        expect(event.matchId, 'first');
+        expect(event.occurredAt, end.millisecondsSinceEpoch);
+        expect((await db.select(db.sessions).getSingle()).version, 2);
+        final after = await snapshot();
+        await cancel(at: end.toLocal());
+        await expectLater(cancel(cmdId: 'another'), throwsStateError);
+        await expectLater(start('first'), throwsStateError);
+        expect(await snapshot(), after);
+      });
+    }
+
+    for (final paused in [false, true]) {
+      test('releases a ${paused ? 'paused' : 'running'} match', () async {
+        await seedMatch('first');
+        await start('first');
+        await seedMatch('second', court: 'court-2', players: [4, 5, 6, 7]);
+        await start('second');
+        await seedMatch('overlap', players: [0, 4, 5, 6]);
+        await cancel(cmdId: 'cancel-overlap', matchId: 'overlap');
+        final changeAt = now.add(const Duration(minutes: 3));
+        if (paused) await pause('pause-first', changeAt, id: 'first');
+        await repository.setPlayerStatus(
+          cmdId: 'break',
+          sessionId: 'session',
+          membershipId: 'member-0',
+          status: AttendanceStatus.onBreak,
+          now: changeAt,
+        );
+        final members = await db.select(db.playerSessions).get();
+        final teams = await db.select(db.matchPlayers).get();
+
+        await cancel();
+        final match = await (db.select(
+          db.matches,
+        )..where((row) => row.id.equals('first'))).getSingle();
+        expect(match.status, MatchStatus.cancelled);
+        expect(match.actualStartAt, now.millisecondsSinceEpoch);
+        expect(match.actualEndAt, end.millisecondsSinceEpoch);
+        expect(match.pausedAt, isNull);
+        expect(match.pausedTotalMs, paused ? 420000 : 0);
+        expect(match.playedDurationMs, isNull);
+        expect(await db.select(db.playerGameHistory).get(), isEmpty);
+        expect(await db.select(db.matchPlayers).get(), [
+          for (final row in teams)
+            row.matchId == 'first' ? row.copyWith(isLocked: false) : row,
+        ]);
+        expect(await db.select(db.playerSessions).get(), [
+          for (final member in members)
+            if (['member-1', 'member-2', 'member-3'].contains(member.id))
+              member.copyWith(
+                status: AttendanceStatus.waiting,
+                waitingSince: Value(end.millisecondsSinceEpoch),
+              )
+            else
+              member,
+        ]);
+        await seedMatch('next', players: [0, 1, 2, 3], locked: true);
+        await repository.setPlayerStatus(
+          cmdId: 'return',
+          sessionId: 'session',
+          membershipId: 'member-0',
+          status: AttendanceStatus.waiting,
+          now: end,
+        );
+        await start('next', at: end);
+      });
+    }
+
+    test(
+      'rejects invalid states, ownership, and timing without writes',
+      () async {
+        await seedMatch('first');
+        await seedMatch('suggested', status: MatchStatus.suggested);
+        await seedMatch('completed', status: MatchStatus.completed);
+        await start('first');
+        final pauseAt = now.add(const Duration(minutes: 2));
+        await pause('pause-first', pauseAt, id: 'first');
+        final before = await snapshot();
+        await expectLater(cancel(matchId: 'suggested'), throwsStateError);
+        await expectLater(cancel(matchId: 'completed'), throwsStateError);
+        await expectLater(cancel(matchId: 'missing'), throwsStateError);
+        await expectLater(cancel(sessionId: 'missing'), throwsStateError);
+        await expectLater(cancel(at: now), throwsStateError);
+        await expectLater(cancel(at: end.toLocal()), throwsArgumentError);
+        expect(await snapshot(), before);
+        await cancel();
+      },
+    );
+
+    test(
+      'rolls back after an audit insert failure and retries the same ID',
+      () async {
+        await seedMatch('first');
+        await start('first');
+        await db.customStatement("""
+        CREATE TRIGGER reject_cancellation_event BEFORE INSERT ON session_events
+        WHEN NEW.kind = 'cancelMatch'
+        BEGIN SELECT RAISE(ABORT, 'cancellation event rejected'); END
+      """);
+        final before = await snapshot();
+        await expectLater(
+          cancel(),
+          throwsA(containsSqlError('cancellation event rejected')),
+        );
+        expect(await snapshot(), before);
+        await db.customStatement('DROP TRIGGER reject_cancellation_event');
+        await cancel();
+        expect(await db.select(db.playerGameHistory).get(), isEmpty);
+        expect((await db.select(db.sessions).getSingle()).version, 3);
+      },
+    );
+  });
+
   group('completeMatch', () {
     final end = now.add(const Duration(minutes: 10, milliseconds: 123));
 

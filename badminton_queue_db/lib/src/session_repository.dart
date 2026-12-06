@@ -793,6 +793,91 @@ class SessionRepository {
     eventMatchId: matchId,
   );
 
+  /// Cancels a confirmed, ready, or live match and retains its teams for audit.
+  Future<void> cancelMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.cancelMatch,
+    now,
+    () async {
+      if (!now.isUtc) {
+        throw ArgumentError.value(now, 'now', 'Must be UTC');
+      }
+
+      final matches = _db.matches;
+      final matchFilter =
+          matches.id.equals(matchId) & matches.sessionId.equals(sessionId);
+      final match = await (_db.select(
+        matches,
+      )..where((_) => matchFilter)).getSingleOrNull();
+      if (match == null ||
+          (match.status != MatchStatus.confirmed &&
+              match.status != MatchStatus.ready &&
+              match.status != MatchStatus.inProgress)) {
+        throw StateError(
+          'Match $matchId must be confirmed, ready, or in progress',
+        );
+      }
+
+      final at = now.millisecondsSinceEpoch;
+      final isLive = match.status == MatchStatus.inProgress;
+      final assignments = _db.matchPlayers;
+      final inMatch = assignments.matchId.equals(matchId);
+      var pausedTotal = match.pausedTotalMs;
+      if (isLive) {
+        final start = match.actualStartAt;
+        final playUntil = match.pausedAt ?? at;
+        if (start == null ||
+            match.actualEndAt != null ||
+            playUntil < start ||
+            playUntil > at ||
+            pausedTotal > playUntil - start) {
+          throw StateError(
+            'Match $matchId has invalid cancellation timestamps',
+          );
+        }
+        await _requireAtOrAfterLatestResume(sessionId, matchId, playUntil);
+        pausedTotal += at - playUntil;
+
+        // Only this match's locked players can be released from play.
+        final lockedMembers = _db.selectOnly(assignments)
+          ..addColumns([assignments.playerSessionId])
+          ..where(inMatch & assignments.isLocked.equals(true));
+        await (_db.update(_db.playerSessions)..where(
+              (row) =>
+                  row.id.isInQuery(lockedMembers) &
+                  row.sessionId.equals(sessionId) &
+                  row.removedAt.isNull() &
+                  row.status.equalsValue(AttendanceStatus.playing),
+            ))
+            .write(
+              PlayerSessionsCompanion(
+                status: const Value(AttendanceStatus.waiting),
+                waitingSince: Value(at),
+              ),
+            );
+      }
+
+      await (_db.update(matches)..where((_) => matchFilter)).write(
+        MatchesCompanion(
+          status: const Value(MatchStatus.cancelled),
+          actualEndAt: isLive ? Value(at) : const Value.absent(),
+          pausedAt: isLive ? const Value(null) : const Value.absent(),
+          pausedTotalMs: Value(pausedTotal),
+        ),
+      );
+      await (_db.update(assignments)..where((_) => inMatch)).write(
+        const MatchPlayersCompanion(isLocked: Value(false)),
+      );
+    },
+    eventMatchId: matchId,
+  );
+
   SimpleSelectStatement<$SessionsTable, Session> _session(String id) =>
       _db.select(_db.sessions)
         ..where((row) => row.id.equals(id) & row.deletedAt.isNull());
