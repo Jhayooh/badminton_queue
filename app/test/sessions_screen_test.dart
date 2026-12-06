@@ -1,6 +1,7 @@
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/features/players/domain/player_providers.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
+import 'package:court_queue/features/sessions/presentation/session_dialog.dart';
 import 'package:court_queue/main.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -8,7 +9,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<CourtQueueDatabase> _open(WidgetTester tester) async {
+Future<CourtQueueDatabase> _open(WidgetTester tester, {DateTime? start}) async {
   final database = (await tester.runAsync(() async {
     final database = CourtQueueDatabase(NativeDatabase.memory());
     await database.select(database.sessions).get();
@@ -23,6 +24,8 @@ Future<CourtQueueDatabase> _open(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (start != null)
+          sessionDialogClockProvider.overrideWithValue(() => start),
         sessionRepositoryProvider.overrideWith(
           (ref) => SessionRepository(database),
         ),
@@ -81,6 +84,30 @@ Finder _endButton() => find.descendant(
   matching: find.byType(TextButton),
 );
 
+Future<void> _openEndTime(WidgetTester tester) async {
+  await tester.tap(_endButton());
+  await tester.pumpAndSettle();
+  expect(find.byType(TimePickerDialog), findsOneWidget);
+  expect(find.byType(DatePickerDialog), findsNothing);
+}
+
+Future<void> _pickEndTime(
+  WidgetTester tester,
+  String hour,
+  String minute,
+) async {
+  await _openEndTime(tester);
+  await tester.tap(find.byIcon(Icons.keyboard_outlined));
+  await tester.pumpAndSettle();
+  final fields = find.descendant(
+    of: find.byType(TimePickerDialog),
+    matching: find.byType(TextFormField),
+  );
+  await tester.enterText(fields.at(0), hour);
+  await tester.enterText(fields.at(1), minute);
+  await _tap(tester, 'OK');
+}
+
 Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
   await tester.tap(_endButton());
   await tester.pumpAndSettle();
@@ -95,6 +122,77 @@ Future<void> _pickEndDate(WidgetTester tester, DateTime date) async {
 }
 
 void main() {
+  testWidgets('creates a session with a same-day planned end', (tester) async {
+    final start = DateTime(2026, 1, 15, 9, 30, 45);
+    final db = await _open(tester, start: start);
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Morning doubles');
+
+    await _pickEndTime(tester, '10', '15');
+    expect(find.textContaining('next day'), findsNothing);
+    await _tap(tester, 'Save');
+
+    final session = await db.select(db.sessions).getSingle();
+    expect(session.plannedStartAt, start.toUtc().millisecondsSinceEpoch);
+    expect(
+      session.plannedEndAt,
+      DateTime(2026, 1, 15, 10, 15).toUtc().millisecondsSinceEpoch,
+    );
+  });
+
+  testWidgets('rolls an earlier clock time into the next day', (tester) async {
+    final db = await _open(tester, start: DateTime(2026, 12, 31, 23, 30));
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Late doubles');
+    expect(find.textContaining('next day'), findsOneWidget);
+
+    await _pickEndTime(tester, '12', '15');
+    final endLabel = find.descendant(
+      of: _endButton(),
+      matching: find.textContaining('next day'),
+    );
+    expect(endLabel, findsOneWidget);
+    final selectedLabel = tester.widget<Text>(endLabel).data!;
+
+    await _openEndTime(tester);
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.byType(TimePickerDialog),
+            matching: find.byType(TextFormField),
+          )
+          .last,
+      '45',
+    );
+    await _tap(tester, 'Cancel');
+    expect(find.text(selectedLabel), findsOneWidget);
+    await _tap(tester, 'Save');
+
+    final session = await db.select(db.sessions).getSingle();
+    expect(
+      session.plannedEndAt,
+      DateTime(2027, 1, 1, 0, 15).toUtc().millisecondsSinceEpoch,
+    );
+  });
+
+  testWidgets('rejects a planned end matching the start minute', (
+    tester,
+  ) async {
+    final db = await _open(tester, start: DateTime(2026, 1, 15, 9, 30, 45));
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Morning doubles');
+
+    await _pickEndTime(tester, '9', '30');
+    expect(
+      find.text('Planned end must be after the planned start.'),
+      findsOneWidget,
+    );
+    await _tap(tester, 'Save');
+    expect(await db.select(db.sessions).get(), isEmpty);
+  });
+
   testWidgets('adds committed courts and shows validation and write errors', (
     tester,
   ) async {

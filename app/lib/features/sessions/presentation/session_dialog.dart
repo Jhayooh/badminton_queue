@@ -3,8 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/planned_session_end.dart';
 import '../domain/session_providers.dart';
 import 'session_end.dart';
+
+final sessionDialogClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
 
 class SessionDialog extends ConsumerStatefulWidget {
   const SessionDialog({super.key, this.existing, this.delete = false})
@@ -25,7 +30,7 @@ class _SessionDialogState extends ConsumerState<SessionDialog> {
     text: '${widget.existing?.defaultMatchDurationMinutes ?? 15}',
   );
   late final _start = widget.existing == null
-      ? DateTime.now()
+      ? ref.read(sessionDialogClockProvider)()
       : DateTime.fromMillisecondsSinceEpoch(widget.existing!.plannedStartAt);
   late final _initialEnd = widget.existing == null
       ? _start.add(const Duration(hours: 2))
@@ -42,21 +47,26 @@ class _SessionDialogState extends ConsumerState<SessionDialog> {
 
   Future<void> _pickEnd(FormFieldState<DateTime> field) async {
     final end = field.value!;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: end,
-      firstDate: DateTime(end.year - 100),
-      lastDate: DateTime(end.year + 100, 12, 31),
-    );
-    if (date == null || !mounted) return;
+    var date = _start;
+    if (widget.existing != null) {
+      final selectedDate = await showDatePicker(
+        context: context,
+        initialDate: end,
+        firstDate: DateTime(end.year - 100),
+        lastDate: DateTime(end.year + 100, 12, 31),
+      );
+      if (selectedDate == null || !mounted || !field.mounted) return;
+      date = selectedDate;
+    }
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(end),
     );
     if (time == null || !field.mounted) return;
-    field.didChange(
-      DateTime(date.year, date.month, date.day, time.hour, time.minute),
-    );
+    final plannedEnd = widget.existing == null
+        ? resolveNewSessionEnd(_start, hour: time.hour, minute: time.minute)
+        : DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    field.didChange(plannedEnd);
     field.validate();
   }
 
@@ -141,7 +151,15 @@ class _SessionDialogState extends ConsumerState<SessionDialog> {
                         ),
                         child: TextButton(
                           onPressed: _pending ? null : () => _pickEnd(field),
-                          child: Text(formatSessionEnd(context, field.value!)),
+                          child: Text(
+                            widget.existing == null
+                                ? formatNewSessionEnd(
+                                    context,
+                                    _start,
+                                    field.value!,
+                                  )
+                                : formatSessionEnd(context, field.value!),
+                          ),
                         ),
                       ),
                     ),
