@@ -22,7 +22,14 @@ class _SkillChangingRepository extends SessionRepository {
   final CourtQueueDatabase db;
   bool changeSkillBeforeConfirmation = false;
   int configReadAttempts = 0;
+  int sessionReadAttempts = 0;
   bool failFirstConfigRead = false;
+
+  @override
+  Stream<SessionState?> watchSessionState(String sessionId) {
+    sessionReadAttempts++;
+    return super.watchSessionState(sessionId);
+  }
 
   @override
   Stream<SchedulingConfigSnapshot?> watchSchedulingConfigSnapshot(
@@ -374,38 +381,54 @@ void main() {
     );
   }
 
-  testWidgets('Retry resubscribes after a config read error', (tester) async {
-    await tester.runAsync(() async {
-      final db = CourtQueueDatabase(NativeDatabase.memory());
-      final repository = _SkillChangingRepository(db)
-        ..failFirstConfigRead = true;
-      final container = ProviderContainer(
-        overrides: [
-          sessionRepositoryProvider.overrideWith((ref) => repository),
-        ],
-      );
-      try {
-        await _seed(db);
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const MaterialApp(
-              home: ManualMatchScreen(sessionId: _session),
-            ),
-          ),
+  testWidgets(
+    'Retry reloads config and session data after a config read error',
+    (tester) async {
+      await tester.runAsync(() async {
+        final db = CourtQueueDatabase(NativeDatabase.memory());
+        final repository = _SkillChangingRepository(db)
+          ..failFirstConfigRead = true;
+        final container = ProviderContainer(
+          overrides: [
+            sessionRepositoryProvider.overrideWith((ref) => repository),
+          ],
         );
-        final retry = find.text('Could not load match options. Retry');
-        await _pumpUntil(tester, retry);
-        expect(repository.configReadAttempts, 1);
-        await tester.tap(retry);
-        await _pumpUntil(tester, _confirm);
-        expect(repository.configReadAttempts, 2);
-        expect(retry, findsNothing);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        container.dispose();
-        await db.close();
-      }
-    });
-  });
+        try {
+          await _seed(db);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: const MaterialApp(
+                home: ManualMatchScreen(sessionId: _session),
+              ),
+            ),
+          );
+          final retry = find.text('Could not load match options. Retry');
+          await _pumpUntil(tester, retry);
+          expect(repository.configReadAttempts, 1);
+          expect(repository.sessionReadAttempts, 1);
+          await tester.tap(retry);
+          await _pumpUntil(tester, _confirm);
+          expect(repository.configReadAttempts, 2);
+          expect(repository.sessionReadAttempts, 2);
+          expect(retry, findsNothing);
+
+          await tester.tap(find.byKey(const ValueKey('manual-match-court')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Court 1').last);
+          await tester.pumpAndSettle();
+          await _choosePlayer(tester, 0, 0);
+          await _choosePlayer(tester, 1, 4);
+          await _choosePlayer(tester, 2, 2);
+          await _choosePlayer(tester, 3, 3);
+          expect(find.text('Allowed: 1-3 vs 2-2'), findsOneWidget);
+          expect(tester.widget<FilledButton>(_confirm).onPressed, isNotNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await db.close();
+        }
+      });
+    },
+  );
 }
