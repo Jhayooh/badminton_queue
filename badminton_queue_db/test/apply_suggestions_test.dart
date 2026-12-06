@@ -331,6 +331,39 @@ void main() {
   );
 
   test(
+    'audit failure rolls back suggestion changes and the version bump',
+    () async {
+      await seedMatch('replace');
+      final matches = await db.select(db.matches).get();
+      final assignments = await db.select(db.matchPlayers).get();
+      final events = await db.select(db.sessionEvents).get();
+      final plan = SchedulePlan(removals: ['replace'], upserts: [proposal()]);
+      await db.customStatement("""
+        CREATE TRIGGER reject_apply_event BEFORE INSERT ON session_events
+        WHEN NEW.cmd_id = 'apply'
+        BEGIN SELECT RAISE(ABORT, 'test audit failure'); END
+      """);
+
+      await expectLater(
+        apply(plan),
+        throwsA(
+          predicate(
+            (Object error) => error.toString().contains('test audit failure'),
+          ),
+        ),
+      );
+      expect(await db.select(db.matches).get(), matches);
+      expect(await db.select(db.matchPlayers).get(), assignments);
+      expect(await db.select(db.sessionEvents).get(), events);
+      expect(await version(), 1);
+
+      await db.customStatement('DROP TRIGGER reject_apply_event');
+      await apply(plan);
+      expect(await version(), 2);
+    },
+  );
+
+  test(
     'write failure rolls back deletions, assignments and command claim',
     () async {
       await seedMatch('replace');
