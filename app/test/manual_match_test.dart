@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/matches/presentation/manual_match_screen.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -20,6 +21,19 @@ class _SkillChangingRepository extends SessionRepository {
 
   final CourtQueueDatabase db;
   bool changeSkillBeforeConfirmation = false;
+  int configReadAttempts = 0;
+  bool failFirstConfigRead = false;
+
+  @override
+  Stream<SchedulingConfigSnapshot?> watchSchedulingConfigSnapshot(
+    String sessionId,
+  ) {
+    configReadAttempts++;
+    if (failFirstConfigRead && configReadAttempts == 1) {
+      return Stream.error(StateError('Config read failed'));
+    }
+    return super.watchSchedulingConfigSnapshot(sessionId);
+  }
 
   @override
   Future<void> confirmManualMatch({
@@ -283,18 +297,49 @@ void main() {
               final rule = rules.cast<Map<String, dynamic>>().singleWhere(
                 (rule) => rule['teamA'] == '1-3' && rule['teamB'] == '2-2',
               );
-              rule['verdict'] = 'needsApproval';
-              await (db.update(
-                db.schedulingConfigs,
-              )..where((row) => row.sessionId.equals(_session))).write(
-                SchedulingConfigsCompanion(configJson: Value(jsonEncode(json))),
-              );
+              Future<void> setVerdict(String verdict) async {
+                rule['verdict'] = verdict;
+                await (db.update(
+                  db.schedulingConfigs,
+                )..where((row) => row.sessionId.equals(_session))).write(
+                  SchedulingConfigsCompanion(
+                    configJson: Value(jsonEncode(json)),
+                  ),
+                );
+              }
+
+              await setVerdict('needsApproval');
+              final approvalLabel = find.text('I approve this matchup');
               await _pumpUntil(
                 tester,
                 find.text('Organizer approval needed: 1-3 vs 2-2'),
               );
               expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
-              await tester.tap(find.text('I approve this matchup'));
+              await tester.tap(approvalLabel);
+              await tester.pumpAndSettle();
+              expect(
+                tester.widget<FilledButton>(_confirm).onPressed,
+                isNotNull,
+              );
+
+              await setVerdict('forbidden');
+              await _pumpUntil(
+                tester,
+                find.text('Matchup 1-3 vs 2-2 is too unbalanced'),
+              );
+              expect(approvalLabel, findsNothing);
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+
+              await setVerdict('needsApproval');
+              await _pumpUntil(tester, approvalLabel);
+              expect(
+                tester
+                    .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                    .value,
+                isFalse,
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await tester.tap(approvalLabel);
               await tester.pumpAndSettle();
             }
 
@@ -328,4 +373,39 @@ void main() {
       },
     );
   }
+
+  testWidgets('Retry resubscribes after a config read error', (tester) async {
+    await tester.runAsync(() async {
+      final db = CourtQueueDatabase(NativeDatabase.memory());
+      final repository = _SkillChangingRepository(db)
+        ..failFirstConfigRead = true;
+      final container = ProviderContainer(
+        overrides: [
+          sessionRepositoryProvider.overrideWith((ref) => repository),
+        ],
+      );
+      try {
+        await _seed(db);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: ManualMatchScreen(sessionId: _session),
+            ),
+          ),
+        );
+        final retry = find.text('Could not load match options. Retry');
+        await _pumpUntil(tester, retry);
+        expect(repository.configReadAttempts, 1);
+        await tester.tap(retry);
+        await _pumpUntil(tester, _confirm);
+        expect(repository.configReadAttempts, 2);
+        expect(retry, findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await db.close();
+      }
+    });
+  });
 }

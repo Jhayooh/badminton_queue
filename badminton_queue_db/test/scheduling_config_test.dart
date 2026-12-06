@@ -68,6 +68,58 @@ void main() {
   );
 
   test(
+    'v8 upgrade preserves custom config and tracks matrix changes only',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'compatibility_revision_',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/courtqueue.sqlite');
+      final legacy = CourtQueueDatabase(NativeDatabase(file));
+      final json = jsonDecode(seed) as Map<String, dynamic>;
+      json['lookahead'] = 1;
+      final custom = jsonEncode(json);
+      try {
+        await createSession(SessionRepository(legacy), 'legacy');
+        await legacy
+            .update(legacy.schedulingConfigs)
+            .write(SchedulingConfigsCompanion(configJson: Value(custom)));
+        await legacy.customStatement(
+          'DROP TRIGGER revise_session_compatibility',
+        );
+        await legacy.customStatement(
+          'ALTER TABLE scheduling_config DROP COLUMN compatibility_revision',
+        );
+        await legacy.customStatement('PRAGMA user_version = 8');
+      } finally {
+        await legacy.close();
+      }
+
+      final db = CourtQueueDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+      final sessions = SessionRepository(db);
+      Future<SchedulingConfigSnapshot> read() async =>
+          (await sessions.getSchedulingConfigSnapshot('legacy'))!;
+      final initial = await read();
+      expect(encodeSchedulingConfig(initial.config), custom);
+      expect(initial.compatibilityRevision, 0);
+      Future<void> write(String config) => db
+          .update(db.schedulingConfigs)
+          .write(SchedulingConfigsCompanion(configJson: Value(config)));
+      final weights = json['weights'] as Map<String, dynamic>;
+      weights['waitTime'] = 2;
+      await write(jsonEncode(json));
+      expect((await read()).compatibilityRevision, 0);
+      final matrix = json['matrix'] as Map<String, dynamic>;
+      matrix['maxStrengthDiff'] = 0;
+      await write(jsonEncode(json));
+      expect((await read()).compatibilityRevision, 1);
+      await write(custom);
+      expect((await read()).compatibilityRevision, 2);
+    },
+  );
+
+  test(
     'typed reads round-trip per-session JSON, including custom weights',
     () async {
       final db = CourtQueueDatabase(NativeDatabase.memory());

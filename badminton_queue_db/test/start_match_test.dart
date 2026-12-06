@@ -131,16 +131,18 @@ void main() {
     await db.select(db.appliedCommands).get(),
   ];
 
-  ManualMatchApproval approvalFor(int first, int second) => (
-    teamA: (
-      (membershipId: 'member-0', skill: SkillLevel.fromScore(first)),
-      (membershipId: 'member-1', skill: SkillLevel.fromScore(second)),
-    ),
-    teamB: (
-      (membershipId: 'member-2', skill: SkillLevel.fromScore(2)),
-      (membershipId: 'member-3', skill: SkillLevel.fromScore(2)),
-    ),
-  );
+  ManualMatchApproval approvalFor(int first, int second, {int revision = 0}) =>
+      (
+        compatibilityRevision: revision,
+        teamA: (
+          (membershipId: 'member-0', skill: SkillLevel.fromScore(first)),
+          (membershipId: 'member-1', skill: SkillLevel.fromScore(second)),
+        ),
+        teamB: (
+          (membershipId: 'member-2', skill: SkillLevel.fromScore(2)),
+          (membershipId: 'member-3', skill: SkillLevel.fromScore(2)),
+        ),
+      );
 
   Future<void> confirm({
     String cmdId = 'confirm',
@@ -253,7 +255,10 @@ void main() {
       final before = await snapshot();
       await expectLater(confirm(), throwsStateError);
       expect(await snapshot(), before);
-      await confirm(approval: approvalFor(2, 2));
+      final revision = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!.compatibilityRevision;
+      await confirm(approval: approvalFor(2, 2, revision: revision));
     });
 
     test('rejects an approved lineup when persisted rules forbid it', () async {
@@ -275,7 +280,14 @@ void main() {
       );
 
       await setVerdict(Verdict.needsApproval);
-      final approval = approvalFor(2, 2);
+      final reviewed = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!;
+      final approval = approvalFor(
+        2,
+        2,
+        revision: reviewed.compatibilityRevision,
+      );
       await setVerdict(Verdict.forbidden);
       final before = await snapshot();
       await expectLater(confirm(approval: approval), throwsStateError);
@@ -288,7 +300,17 @@ void main() {
       expect(await snapshot(), before);
 
       await setVerdict(Verdict.needsApproval);
-      await confirm(approval: approval);
+      await expectLater(
+        confirm(approval: approval),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      expect(await snapshot(), before);
+      final restored = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!;
+      await confirm(
+        approval: approvalFor(2, 2, revision: restored.compatibilityRevision),
+      );
       expect(
         (await db.select(db.matches).getSingle()).status,
         MatchStatus.confirmed,
@@ -343,6 +365,7 @@ void main() {
         teamA: teamA,
         teamB: teamB,
         approval: (
+          compatibilityRevision: approved.compatibilityRevision,
           teamA: (approved.teamA.$1, approved.teamB.$1),
           teamB: (approved.teamA.$2, approved.teamB.$2),
         ),

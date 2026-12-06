@@ -3,7 +3,6 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../sessions/domain/session_providers.dart';
 import '../domain/manual_match.dart';
 
 class ManualMatchScreen extends ConsumerStatefulWidget {
@@ -24,7 +23,15 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final options = ref.watch(manualMatchOptionsProvider(widget.sessionId));
+    final provider = manualMatchOptionsProvider(widget.sessionId);
+    ref.listen(provider, (_, next) {
+      if (_approval == null) return;
+      final preview = next.asData?.value?.preview(_slots);
+      if (preview?.lineup != _approval || !preview!.validation.needsApproval) {
+        setState(() => _approval = null);
+      }
+    });
+    final options = ref.watch(provider);
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -33,8 +40,9 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => Center(
             child: TextButton(
-              onPressed: () =>
-                  ref.invalidate(sessionStateProvider(widget.sessionId)),
+              onPressed: () => ref
+                  .read(manualMatchCommandsProvider.notifier)
+                  .retryOptions(widget.sessionId),
               child: const Text('Could not load match options. Retry'),
             ),
           ),
@@ -49,7 +57,9 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
   Widget _buildForm(ManualMatchOptions options) {
     final preview = options.preview(_slots);
     final approvalRequired = preview?.validation.needsApproval ?? false;
-    final currentApproval = _approval == preview?.lineup ? _approval : null;
+    final currentApproval = approvalRequired && _approval == preview?.lineup
+        ? _approval
+        : null;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [

@@ -6,9 +6,9 @@ import '../../sessions/domain/session_providers.dart';
 import 'live_matches_provider.dart';
 
 final _schedulingConfigProvider = StreamProvider.autoDispose
-    .family<SchedulingConfig?, String>((ref, sessionId) async* {
+    .family<SchedulingConfigSnapshot?, String>((ref, sessionId) async* {
       final repository = await ref.watch(sessionRepositoryProvider.future);
-      yield* repository.watchSchedulingConfig(sessionId);
+      yield* repository.watchSchedulingConfigSnapshot(sessionId);
     }, retry: (_, _) => null);
 
 final manualMatchOptionsProvider = Provider.autoDispose
@@ -19,15 +19,16 @@ final manualMatchOptionsProvider = Provider.autoDispose
         return AsyncError(error, stackTrace);
       }
       if (session is! AsyncData<SessionState?>) return const AsyncLoading();
-      return config.whenData((config) {
+      return config.whenData((snapshot) {
         final state = session.value;
-        if (state == null || config == null) return null;
+        if (state == null || snapshot == null) return null;
         final locked = {
           for (final match in state.matches)
             if (match.isLocked) ...match.playerIds,
         };
         return ManualMatchOptions(
-          matrix: config.matrix,
+          matrix: snapshot.config.matrix,
+          compatibilityRevision: snapshot.compatibilityRevision,
           courts: Map.unmodifiable({
             for (final court in state.courts)
               if (court.isOperational) court.id: court.number,
@@ -51,9 +52,11 @@ class ManualMatchOptions {
     required this.courts,
     required this.players,
     required this.matrix,
+    required this.compatibilityRevision,
   });
 
   final CompatibilityMatrix matrix;
+  final int compatibilityRevision;
   final Map<String, int> courts;
   final Map<String, ({String name, SkillLevel skill})> players;
 
@@ -68,6 +71,7 @@ class ManualMatchOptions {
     final lineup = (
       teamA: (player(slots[0]!), player(slots[1]!)),
       teamB: (player(slots[2]!), player(slots[3]!)),
+      compatibilityRevision: compatibilityRevision,
     );
     return (
       lineup: lineup,
@@ -112,7 +116,8 @@ class ManualMatchCommands extends Notifier<void> {
         .asData
         ?.value;
     final preview = options?.preview(slots);
-    if (approval != null && approval != preview?.lineup) {
+    if (approval != null &&
+        (approval != preview?.lineup || !preview!.validation.needsApproval)) {
       throw StaleManualMatchApproval();
     }
     if (options == null || !options.canConfirm(courtId, preview, approval)) {
@@ -129,5 +134,10 @@ class ManualMatchCommands extends Notifier<void> {
       now: ref.read(liveMatchClockProvider)().toUtc(),
       approval: approval,
     );
+  }
+
+  void retryOptions(String sessionId) {
+    ref.invalidate(sessionStateProvider(sessionId));
+    ref.invalidate(_schedulingConfigProvider(sessionId));
   }
 }

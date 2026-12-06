@@ -4118,8 +4118,23 @@ class $SchedulingConfigsTable extends SchedulingConfigs
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _compatibilityRevisionMeta =
+      const VerificationMeta('compatibilityRevision');
   @override
-  List<GeneratedColumn> get $columns => [sessionId, configJson];
+  late final GeneratedColumn<int> compatibilityRevision = GeneratedColumn<int>(
+    'compatibility_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    sessionId,
+    configJson,
+    compatibilityRevision,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -4148,6 +4163,15 @@ class $SchedulingConfigsTable extends SchedulingConfigs
     } else if (isInserting) {
       context.missing(_configJsonMeta);
     }
+    if (data.containsKey('compatibility_revision')) {
+      context.handle(
+        _compatibilityRevisionMeta,
+        compatibilityRevision.isAcceptableOrUnknown(
+          data['compatibility_revision']!,
+          _compatibilityRevisionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4165,6 +4189,10 @@ class $SchedulingConfigsTable extends SchedulingConfigs
         DriftSqlType.string,
         data['${effectivePrefix}config_json'],
       )!,
+      compatibilityRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}compatibility_revision'],
+      )!,
     );
   }
 
@@ -4178,15 +4206,18 @@ class SchedulingConfigRow extends DataClass
     implements Insertable<SchedulingConfigRow> {
   final String sessionId;
   final String configJson;
+  final int compatibilityRevision;
   const SchedulingConfigRow({
     required this.sessionId,
     required this.configJson,
+    required this.compatibilityRevision,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['session_id'] = Variable<String>(sessionId);
     map['config_json'] = Variable<String>(configJson);
+    map['compatibility_revision'] = Variable<int>(compatibilityRevision);
     return map;
   }
 
@@ -4194,6 +4225,7 @@ class SchedulingConfigRow extends DataClass
     return SchedulingConfigsCompanion(
       sessionId: Value(sessionId),
       configJson: Value(configJson),
+      compatibilityRevision: Value(compatibilityRevision),
     );
   }
 
@@ -4205,6 +4237,9 @@ class SchedulingConfigRow extends DataClass
     return SchedulingConfigRow(
       sessionId: serializer.fromJson<String>(json['sessionId']),
       configJson: serializer.fromJson<String>(json['configJson']),
+      compatibilityRevision: serializer.fromJson<int>(
+        json['compatibilityRevision'],
+      ),
     );
   }
   @override
@@ -4213,20 +4248,28 @@ class SchedulingConfigRow extends DataClass
     return <String, dynamic>{
       'sessionId': serializer.toJson<String>(sessionId),
       'configJson': serializer.toJson<String>(configJson),
+      'compatibilityRevision': serializer.toJson<int>(compatibilityRevision),
     };
   }
 
-  SchedulingConfigRow copyWith({String? sessionId, String? configJson}) =>
-      SchedulingConfigRow(
-        sessionId: sessionId ?? this.sessionId,
-        configJson: configJson ?? this.configJson,
-      );
+  SchedulingConfigRow copyWith({
+    String? sessionId,
+    String? configJson,
+    int? compatibilityRevision,
+  }) => SchedulingConfigRow(
+    sessionId: sessionId ?? this.sessionId,
+    configJson: configJson ?? this.configJson,
+    compatibilityRevision: compatibilityRevision ?? this.compatibilityRevision,
+  );
   SchedulingConfigRow copyWithCompanion(SchedulingConfigsCompanion data) {
     return SchedulingConfigRow(
       sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
       configJson: data.configJson.present
           ? data.configJson.value
           : this.configJson,
+      compatibilityRevision: data.compatibilityRevision.present
+          ? data.compatibilityRevision.value
+          : this.compatibilityRevision,
     );
   }
 
@@ -4234,44 +4277,52 @@ class SchedulingConfigRow extends DataClass
   String toString() {
     return (StringBuffer('SchedulingConfigRow(')
           ..write('sessionId: $sessionId, ')
-          ..write('configJson: $configJson')
+          ..write('configJson: $configJson, ')
+          ..write('compatibilityRevision: $compatibilityRevision')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(sessionId, configJson);
+  int get hashCode => Object.hash(sessionId, configJson, compatibilityRevision);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SchedulingConfigRow &&
           other.sessionId == this.sessionId &&
-          other.configJson == this.configJson);
+          other.configJson == this.configJson &&
+          other.compatibilityRevision == this.compatibilityRevision);
 }
 
 class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
   final Value<String> sessionId;
   final Value<String> configJson;
+  final Value<int> compatibilityRevision;
   final Value<int> rowid;
   const SchedulingConfigsCompanion({
     this.sessionId = const Value.absent(),
     this.configJson = const Value.absent(),
+    this.compatibilityRevision = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SchedulingConfigsCompanion.insert({
     required String sessionId,
     required String configJson,
+    this.compatibilityRevision = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : sessionId = Value(sessionId),
        configJson = Value(configJson);
   static Insertable<SchedulingConfigRow> custom({
     Expression<String>? sessionId,
     Expression<String>? configJson,
+    Expression<int>? compatibilityRevision,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (sessionId != null) 'session_id': sessionId,
       if (configJson != null) 'config_json': configJson,
+      if (compatibilityRevision != null)
+        'compatibility_revision': compatibilityRevision,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4279,11 +4330,14 @@ class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
   SchedulingConfigsCompanion copyWith({
     Value<String>? sessionId,
     Value<String>? configJson,
+    Value<int>? compatibilityRevision,
     Value<int>? rowid,
   }) {
     return SchedulingConfigsCompanion(
       sessionId: sessionId ?? this.sessionId,
       configJson: configJson ?? this.configJson,
+      compatibilityRevision:
+          compatibilityRevision ?? this.compatibilityRevision,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4297,6 +4351,11 @@ class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
     if (configJson.present) {
       map['config_json'] = Variable<String>(configJson.value);
     }
+    if (compatibilityRevision.present) {
+      map['compatibility_revision'] = Variable<int>(
+        compatibilityRevision.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4308,6 +4367,7 @@ class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
     return (StringBuffer('SchedulingConfigsCompanion(')
           ..write('sessionId: $sessionId, ')
           ..write('configJson: $configJson, ')
+          ..write('compatibilityRevision: $compatibilityRevision, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8815,12 +8875,14 @@ typedef $$SchedulingConfigsTableCreateCompanionBuilder =
     SchedulingConfigsCompanion Function({
       required String sessionId,
       required String configJson,
+      Value<int> compatibilityRevision,
       Value<int> rowid,
     });
 typedef $$SchedulingConfigsTableUpdateCompanionBuilder =
     SchedulingConfigsCompanion Function({
       Value<String> sessionId,
       Value<String> configJson,
+      Value<int> compatibilityRevision,
       Value<int> rowid,
     });
 
@@ -8869,6 +8931,11 @@ class $$SchedulingConfigsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SessionsTableFilterComposer get sessionId {
     final $$SessionsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -8907,6 +8974,11 @@ class $$SchedulingConfigsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SessionsTableOrderingComposer get sessionId {
     final $$SessionsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8942,6 +9014,11 @@ class $$SchedulingConfigsTableAnnotationComposer
   });
   GeneratedColumn<String> get configJson => $composableBuilder(
     column: $table.configJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
     builder: (column) => column,
   );
 
@@ -9004,20 +9081,24 @@ class $$SchedulingConfigsTableTableManager
               ({
                 Value<String> sessionId = const Value.absent(),
                 Value<String> configJson = const Value.absent(),
+                Value<int> compatibilityRevision = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SchedulingConfigsCompanion(
                 sessionId: sessionId,
                 configJson: configJson,
+                compatibilityRevision: compatibilityRevision,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
                 required String sessionId,
                 required String configJson,
+                Value<int> compatibilityRevision = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SchedulingConfigsCompanion.insert(
                 sessionId: sessionId,
                 configJson: configJson,
+                compatibilityRevision: compatibilityRevision,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -82,6 +82,8 @@ class SchedulingConfigs extends Table {
 
   TextColumn get sessionId => text().references(Sessions, #id)();
   TextColumn get configJson => text()();
+  IntColumn get compatibilityRevision =>
+      integer().withDefault(const Constant(0))();
 
   @override
   Set<Column<Object>> get primaryKey => {sessionId};
@@ -242,13 +244,14 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) async {
       await migrator.createAll();
       await _createSchedulingConfigSeedTrigger();
+      await _createCompatibilityRevisionTrigger();
     },
     onUpgrade: (migrator, from, to) => transaction(() async {
       if (from < 2) await migrator.createTable(playerProfileCommands);
@@ -322,6 +325,13 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         );
         await _createSchedulingConfigSeedTrigger();
       }
+      if (from == 8) {
+        await migrator.addColumn(
+          schedulingConfigs,
+          schedulingConfigs.compatibilityRevision,
+        );
+      }
+      if (from < 9) await _createCompatibilityRevisionTrigger();
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -344,6 +354,22 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
       END
     ''');
   }
+
+  // A restored matrix is a new revision even if watchers missed the change.
+  Future<void> _createCompatibilityRevisionTrigger() => customStatement(r'''
+    CREATE TRIGGER revise_session_compatibility
+    AFTER UPDATE OF config_json ON scheduling_config
+    WHEN (CASE WHEN json_valid(OLD.config_json)
+               THEN json_extract(OLD.config_json, '$.matrix') END)
+         IS NOT
+         (CASE WHEN json_valid(NEW.config_json)
+               THEN json_extract(NEW.config_json, '$.matrix') END)
+    BEGIN
+      UPDATE scheduling_config
+      SET compatibility_revision = OLD.compatibility_revision + 1
+      WHERE session_id = NEW.session_id;
+    END
+  ''');
 
   Future<void> _protectLegacySessionTiming(String name, String operation) =>
       customStatement('''
