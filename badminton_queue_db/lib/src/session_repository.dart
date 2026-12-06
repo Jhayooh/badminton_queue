@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:badminton_queue/badminton_queue.dart';
 import 'package:drift/drift.dart';
 
@@ -14,6 +16,164 @@ class SessionRepository {
   const SessionRepository(this._db);
 
   final CourtQueueDatabase _db;
+  static final _random = Random.secure();
+
+  /// Applies the engine's court diff. Flags and explanations are advisory.
+  Future<void> applySuggestions({
+    required String cmdId,
+    required String sessionId,
+    required String courtId,
+    required int sessionVersion,
+    required SchedulePlan plan,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.applySuggestions,
+    now,
+    () async {
+      final session = await _session(sessionId).getSingle();
+      if (session.version != sessionVersion) {
+        throw StateError('The suggestion plan has a stale session version');
+      }
+      if (session.status == SessionStatus.ended) {
+        throw StateError('Session $sessionId has ended');
+      }
+      await _requireOperationalCourt(sessionId, courtId, 'Suggestion plan');
+
+      final matches = await _readMatches(sessionId);
+      final byId = {for (final match in matches) match.id: match};
+      final removals = plan.removals.toSet();
+      for (final id in removals) {
+        final match = byId[id];
+        if (match == null ||
+            match.courtId != courtId ||
+            !match.isAutoSuggestion) {
+          throw StateError(
+            'Match $id is outside the scope of editable suggestions',
+          );
+        }
+      }
+      final assignments = _db.matchPlayers;
+      final removedAssignments = assignments.matchId.isIn(removals);
+      if (removals.isNotEmpty &&
+          await (_db.select(assignments)
+                    ..where(
+                      (row) => removedAssignments & row.isLocked.equals(true),
+                    )
+                    ..limit(1))
+                  .getSingleOrNull() !=
+              null) {
+        throw StateError('The plan removes a locked suggestion');
+      }
+
+      final surviving = matches.where(
+        (match) => match.isOpen && !removals.contains(match.id),
+      );
+      final occupiedSlots = {
+        for (final match in surviving)
+          if (match.courtId == courtId && !match.isActive) match.queuePosition,
+      };
+      final occupiedMembers = {
+        for (final match in surviving) ...match.playerIds,
+      };
+      final newMatches = <MatchesCompanion>[];
+      final newAssignments = <MatchPlayersCompanion>[];
+      if (plan.upserts.isNotEmpty) {
+        final members = _db.playerSessions;
+        final players = _db.players;
+        final roster =
+            await (_db.select(members).join([
+                  innerJoin(players, players.id.equalsExp(members.playerId)),
+                ])..where(
+                  members.sessionId.equals(sessionId) &
+                      members.removedAt.isNull() &
+                      members.status.isInValues([
+                        AttendanceStatus.present,
+                        AttendanceStatus.waiting,
+                      ]),
+                ))
+                .get();
+        final skills = {
+          for (final row in roster)
+            row.readTable(members).id: SkillLevel.fromScore(
+              row.readTable(players).skillLevel,
+            ),
+        };
+        final config = (await getSchedulingConfig(sessionId))!;
+        final validator = SkillCompatibilityValidator(config.matrix);
+        for (final proposal in plan.upserts) {
+          if (proposal.courtId != courtId ||
+              proposal.queuePosition < 0 ||
+              !occupiedSlots.add(proposal.queuePosition)) {
+            throw StateError(
+              'The proposal needs a free slot on court $courtId',
+            );
+          }
+          if (proposal.teamA.length != 2 || proposal.teamB.length != 2) {
+            throw StateError('The proposal requires two teams of two');
+          }
+          for (final id in [...proposal.teamA, ...proposal.teamB]) {
+            if (!skills.containsKey(id) || !occupiedMembers.add(id)) {
+              throw StateError('Player $id is ineligible or already assigned');
+            }
+          }
+          final validation = validator.validatePlayers(
+            [for (final id in proposal.teamA) skills[id]!],
+            [for (final id in proposal.teamB) skills[id]!],
+          );
+          if (validation.isForbidden ||
+              (validation.needsApproval && !config.allowNeedsApproval)) {
+            throw StateError(validation.reason);
+          }
+          final id = _newSuggestionId();
+          newMatches.add(
+            MatchesCompanion.insert(
+              id: id,
+              sessionId: sessionId,
+              courtId: Value(courtId),
+              status: MatchStatus.suggested,
+              origin: MatchOrigin.auto,
+              queuePosition: Value(proposal.queuePosition),
+              expectedDurationSec: session.defaultMatchDurationMinutes * 60,
+            ),
+          );
+          newAssignments.addAll([
+            for (final (team, ids) in [
+              (MatchTeam.a, proposal.teamA),
+              (MatchTeam.b, proposal.teamB),
+            ])
+              for (final memberId in ids)
+                MatchPlayersCompanion.insert(
+                  matchId: id,
+                  playerSessionId: memberId,
+                  team: team,
+                ),
+          ]);
+        }
+      }
+
+      await _db.batch((batch) {
+        if (removals.isNotEmpty) {
+          batch.deleteWhere(assignments, (_) => removedAssignments);
+          batch.deleteWhere(_db.matches, (row) => row.id.isIn(removals));
+        }
+        batch.insertAll(_db.matches, newMatches);
+        batch.insertAll(assignments, newAssignments);
+      });
+    },
+  );
+
+  static String _newSuggestionId() {
+    final bytes = List.generate(16, (_) => _random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   Stream<List<Session>> watchSessions() =>
       (_db.select(_db.sessions)
