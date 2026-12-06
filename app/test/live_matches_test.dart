@@ -222,6 +222,10 @@ void main() {
           );
           await container.read(sessionStateProvider('session').future);
           await tester.pumpAndSettle();
+          final queueProvider = waitingQueueProvider('session');
+          final queueSubscription = container.listen(queueProvider, (_, _) {});
+          addTearDown(queueSubscription.close);
+          expect(container.read(queueProvider).requireValue, isEmpty);
 
           final row = find.byKey(ValueKey(id));
           Finder within(String text) =>
@@ -274,6 +278,7 @@ void main() {
           expect(await persisted(), original);
           expect(await db.select(db.matchPlayers).get(), assignments);
           expect(await db.select(db.playerSessions).get(), players);
+          expect(container.read(queueProvider).requireValue, isEmpty);
           expect(await db.select(db.sessionEvents).get(), hasLength(1));
 
           await db.customStatement('DROP TRIGGER reject_cancellation');
@@ -282,6 +287,26 @@ void main() {
           expect(row, findsNothing);
           final cancelled = await persisted();
           expect(cancelled.status, MatchStatus.cancelled);
+          final snapshot = container
+              .read(sessionStateProvider('session'))
+              .requireValue!;
+          expect(
+            snapshot.matches.singleWhere((match) => match.id == id).status,
+            MatchStatus.cancelled,
+          );
+          final queue = container.read(queueProvider).requireValue!;
+          expect(
+            queue.map((player) => player.id),
+            status == MatchStatus.inProgress
+                ? assignments
+                      .where((assignment) => assignment.matchId == id)
+                      .map((assignment) => assignment.playerSessionId)
+                : isEmpty,
+          );
+          for (final player in queue) {
+            expect(player.attendance, AttendanceStatus.waiting.name);
+            expect(player.waitingSince, now);
+          }
           expect(
             cancelled.actualEndAt,
             status == MatchStatus.inProgress
@@ -541,6 +566,22 @@ void main() {
         await container
             .read(matchPauseProvider.notifier)
             .setPaused('session', 'match-1', pause: true);
+        expect(
+          tester
+              .widget<TextButton>(actionFor('match-1', 'Cancel match'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(actionFor('match-2', 'Cancel match'))
+              .onPressed,
+          isNotNull,
+        );
+        await container
+            .read(matchCancellationProvider.notifier)
+            .cancel('session', 'match-1');
+        expect(container.read(matchCancellationProvider), isEmpty);
         expect(
           tester.widget<TextButton>(actionFor('match-2')).onPressed,
           isNotNull,
