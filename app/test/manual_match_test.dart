@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
@@ -124,7 +126,7 @@ void main() {
     testWidgets(
       requiresApproval
           ? 'rejects forbidden teams, requires approval, and retries a failed write'
-          : 'selects distinct eligible players and confirms a match in SQLite',
+          : 'updates the preview from persisted rules and confirms in SQLite',
       (tester) async {
         await tester.runAsync(() async {
           final db = CourtQueueDatabase(NativeDatabase.memory());
@@ -269,6 +271,29 @@ void main() {
                     .value,
                 isFalse,
               );
+              await tester.tap(find.text('I approve this matchup'));
+              await tester.pumpAndSettle();
+            } else {
+              expect(find.text('Allowed: 1-3 vs 2-2'), findsOneWidget);
+              final config = (await db.select(db.schedulingConfigs).getSingle())
+                  .configJson;
+              final json = jsonDecode(config) as Map<String, dynamic>;
+              final matrix = json['matrix'] as Map<String, dynamic>;
+              final rules = matrix['rules'] as List<dynamic>;
+              final rule = rules.cast<Map<String, dynamic>>().singleWhere(
+                (rule) => rule['teamA'] == '1-3' && rule['teamB'] == '2-2',
+              );
+              rule['verdict'] = 'needsApproval';
+              await (db.update(
+                db.schedulingConfigs,
+              )..where((row) => row.sessionId.equals(_session))).write(
+                SchedulingConfigsCompanion(configJson: Value(jsonEncode(json))),
+              );
+              await _pumpUntil(
+                tester,
+                find.text('Organizer approval needed: 1-3 vs 2-2'),
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
               await tester.tap(find.text('I approve this matchup'));
               await tester.pumpAndSettle();
             }
