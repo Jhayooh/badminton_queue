@@ -1,15 +1,18 @@
 import 'package:badminton_queue/badminton_queue.dart'
-    show MatchOrigin, MatchStatus;
+    show MatchOrigin, MatchStatus, SchedulingConfig;
 import 'package:drift/drift.dart';
 
+import 'src/scheduling_config_json.dart';
 import 'src/session_types.dart';
 
 export 'package:badminton_queue/badminton_queue.dart'
     show
         CompatibilityMatrix,
+        FairnessWeights,
         MatchOrigin,
         MatchStatus,
         MatchValidation,
+        SchedulingConfig,
         SessionState,
         SkillLevel;
 
@@ -70,6 +73,18 @@ class Sessions extends Table {
     'CHECK (actual_end_at IS NULL OR '
         '(actual_start_at IS NOT NULL AND actual_end_at >= actual_start_at))',
   ];
+}
+
+@DataClassName('SchedulingConfigRow')
+class SchedulingConfigs extends Table {
+  @override
+  String get tableName => 'scheduling_config';
+
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  TextColumn get configJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sessionId};
 }
 
 class PlayerSessions extends Table {
@@ -220,16 +235,21 @@ class PlayerGameHistory extends Table {
     Matches,
     MatchPlayers,
     PlayerGameHistory,
+    SchedulingConfigs,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) async {
+      await migrator.createAll();
+      await _createSchedulingConfigSeedTrigger();
+    },
     onUpgrade: (migrator, from, to) => transaction(() async {
       if (from < 2) await migrator.createTable(playerProfileCommands);
       if (from < 3) {
@@ -293,12 +313,37 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         }
         await migrator.createTable(playerGameHistory);
       }
+      if (from < 8) {
+        await migrator.createTable(schedulingConfigs);
+        await customStatement(
+          'INSERT INTO scheduling_config (session_id, config_json) '
+          'SELECT id, ? FROM sessions',
+          [_seedSchedulingConfigJson],
+        );
+        await _createSchedulingConfigSeedTrigger();
+      }
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
     },
   );
+
+  static final _seedSchedulingConfigJson = encodeSchedulingConfig(
+    SchedulingConfig.seed(),
+  );
+
+  Future<void> _createSchedulingConfigSeedTrigger() {
+    final seed = _seedSchedulingConfigJson.replaceAll("'", "''");
+    return customStatement('''
+      CREATE TRIGGER seed_session_scheduling_config
+      AFTER INSERT ON sessions
+      BEGIN
+        INSERT INTO scheduling_config (session_id, config_json)
+        VALUES (NEW.id, '$seed');
+      END
+    ''');
+  }
 
   Future<void> _protectLegacySessionTiming(String name, String operation) =>
       customStatement('''

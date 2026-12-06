@@ -5,21 +5,35 @@ import 'package:uuid/uuid.dart';
 import '../../sessions/domain/session_providers.dart';
 import 'live_matches_provider.dart';
 
+final _schedulingConfigProvider = StreamProvider.autoDispose
+    .family<SchedulingConfig?, String>((ref, sessionId) async* {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      yield* repository.watchSchedulingConfig(sessionId);
+    }, retry: (_, _) => null);
+
 final manualMatchOptionsProvider = Provider.autoDispose
     .family<AsyncValue<ManualMatchOptions?>, String>((ref, sessionId) {
-      return ref.watch(sessionStateProvider(sessionId)).whenData((session) {
-        if (session == null) return null;
+      final session = ref.watch(sessionStateProvider(sessionId));
+      final config = ref.watch(_schedulingConfigProvider(sessionId));
+      if (session case AsyncError(:final error, :final stackTrace)) {
+        return AsyncError(error, stackTrace);
+      }
+      if (session is! AsyncData<SessionState?>) return const AsyncLoading();
+      return config.whenData((config) {
+        final state = session.value;
+        if (state == null || config == null) return null;
         final locked = {
-          for (final match in session.matches)
+          for (final match in state.matches)
             if (match.isLocked) ...match.playerIds,
         };
         return ManualMatchOptions(
+          matrix: config.matrix,
           courts: Map.unmodifiable({
-            for (final court in session.courts)
+            for (final court in state.courts)
               if (court.isOperational) court.id: court.number,
           }),
           players: Map.unmodifiable({
-            for (final player in session.players)
+            for (final player in state.players)
               if (player.isAvailable && !locked.contains(player.id))
                 player.id: (name: player.name, skill: player.skill),
           }),
@@ -33,8 +47,13 @@ typedef ManualMatchPreview = ({
 });
 
 class ManualMatchOptions {
-  const ManualMatchOptions({required this.courts, required this.players});
+  const ManualMatchOptions({
+    required this.courts,
+    required this.players,
+    required this.matrix,
+  });
 
+  final CompatibilityMatrix matrix;
   final Map<String, int> courts;
   final Map<String, ({String name, SkillLevel skill})> players;
 
@@ -55,6 +74,7 @@ class ManualMatchOptions {
       validation: validateManualMatch(
         [lineup.teamA.$1.skill, lineup.teamA.$2.skill],
         [lineup.teamB.$1.skill, lineup.teamB.$2.skill],
+        matrix: matrix,
       ),
     );
   }

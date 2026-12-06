@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:badminton_queue/badminton_queue.dart'
-    show CompatibilityMatrix, MatchupRule, PlayerStatus, Verdict;
+    show MatchupRule, PlayerStatus, Verdict;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:badminton_queue_db/src/scheduling_config_json.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -149,7 +150,6 @@ void main() {
     List<String> teamA = const ['member-0', 'member-1'],
     List<String> teamB = const ['member-2', 'member-3'],
     ManualMatchApproval? approval,
-    CompatibilityMatrix? matrix,
   }) => repository.confirmManualMatch(
     cmdId: cmdId,
     sessionId: sessionId,
@@ -158,7 +158,6 @@ void main() {
     teamA: teamA,
     teamB: teamB,
     approval: approval,
-    matrix: matrix,
     now: now,
   );
 
@@ -238,15 +237,23 @@ void main() {
       },
     );
 
-    test('honors a supplied compatibility matrix', () async {
+    test('honors the persisted compatibility matrix', () async {
       const matrix = CompatibilityMatrix(
         allowedTeamTypes: {'2-2'},
         rules: [MatchupRule('2-2', '2-2', Verdict.needsApproval)],
       );
+      final config = SchedulingConfig(matrix: matrix);
+      await (db.update(
+        db.schedulingConfigs,
+      )..where((row) => row.sessionId.equals('session'))).write(
+        SchedulingConfigsCompanion(
+          configJson: Value(encodeSchedulingConfig(config)),
+        ),
+      );
       final before = await snapshot();
-      await expectLater(confirm(matrix: matrix), throwsStateError);
+      await expectLater(confirm(), throwsStateError);
       expect(await snapshot(), before);
-      await confirm(matrix: matrix, approval: approvalFor(2, 2));
+      await confirm(approval: approvalFor(2, 2));
     });
 
     test(

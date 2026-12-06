@@ -28,7 +28,6 @@ class _SkillChangingRepository extends SessionRepository {
     required List<String> teamA,
     required List<String> teamB,
     required DateTime now,
-    CompatibilityMatrix? matrix,
     ManualMatchApproval? approval,
   }) async {
     if (changeSkillBeforeConfirmation) {
@@ -44,7 +43,6 @@ class _SkillChangingRepository extends SessionRepository {
       teamA: teamA,
       teamB: teamB,
       now: now,
-      matrix: matrix,
       approval: approval,
     );
   }
