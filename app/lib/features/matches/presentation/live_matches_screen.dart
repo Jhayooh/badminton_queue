@@ -18,6 +18,7 @@ class LiveMatchesScreen extends ConsumerWidget {
     final matches = ref.watch(liveMatchesProvider(sessionId));
     final completing = ref.watch(matchCompletionProvider);
     final starting = ref.watch(matchStartProvider);
+    final pausing = ref.watch(matchPauseProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Live matches'),
@@ -88,8 +89,32 @@ class LiveMatchesScreen extends ConsumerWidget {
                             if (!match.isPaused && !match.isOvertime) 'Playing',
                           ].join(' · '),
                         ),
+                        if (pausing[match.id] == MatchPauseStatus.failed)
+                          Text(
+                            match.isPaused
+                                ? 'Could not resume match. Try again.'
+                                : 'Could not pause match. Try again.',
+                          ),
                         TextButton(
-                          onPressed: completing.contains(match.id)
+                          onPressed:
+                              completing.contains(match.id) ||
+                                  pausing[match.id] == MatchPauseStatus.pending
+                              ? null
+                              : () => ref
+                                    .read(matchPauseProvider.notifier)
+                                    .setPaused(
+                                      sessionId,
+                                      match.id,
+                                      pause: !match.isPaused,
+                                    ),
+                          child: Text(
+                            match.isPaused ? 'Resume match' : 'Pause match',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed:
+                              completing.contains(match.id) ||
+                                  pausing[match.id] == MatchPauseStatus.pending
                               ? null
                               : () => _confirmCompletion(context, ref, match),
                           child: Text(
