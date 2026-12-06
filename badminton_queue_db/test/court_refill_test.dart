@@ -243,6 +243,31 @@ void main() {
     );
   });
 
+  test('concurrent replay applies the refill only once', () async {
+    await roster('live', court: 'court-2');
+    await complete('live');
+    final before = (await repository.watchSession('session').first)!.version;
+
+    await Future.wait([refill('live'), refill('live')]);
+
+    final suggestion = (await state()).matches.singleWhere(
+      (match) => match.isAutoSuggestion,
+    );
+    expect(suggestion.courtId, 'court-2');
+    final events = await db.select(db.sessionEvents).get();
+    expect(
+      events.where(
+        (event) => event.kind == SessionCommandKind.applySuggestions,
+      ),
+      hasLength(1),
+    );
+    expect(
+      (await repository.watchSession('session').first)!.version,
+      before + 1,
+    );
+    expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+  });
+
   test('the freed court gets the only eligible group', () async {
     await roster('live', court: 'court-2');
     await complete('live');
