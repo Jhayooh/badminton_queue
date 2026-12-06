@@ -675,6 +675,53 @@ void main() {
         finished.players.take(4).map((player) => player.status),
         everyElement(PlayerStatus.waiting),
       );
+
+      // Both memberships now have history. The foreign keys also allow
+      // inconsistent rows that reference a match in a different session.
+      await db.transaction(() async {
+        await (db.update(
+          db.matches,
+        )..where((row) => row.id.equals('other-match'))).write(
+          MatchesCompanion(
+            status: const Value(MatchStatus.completed),
+                actualStartAt: Value(now.millisecondsSinceEpoch),
+                actualEndAt: Value(
+                  now.add(const Duration(minutes: 3)).millisecondsSinceEpoch,
+                ),
+            playedDurationMs: const Value(180000),
+          ),
+        );
+        await db.batch((batch) {
+          batch.insertAll(db.playerGameHistory, [
+            for (final (match, member) in [
+              ('other-match', 'other-member'),
+              ('other-match', 'member-0'),
+              ('first', 'other-member'),
+              ('tie', 'member-0'),
+            ])
+              PlayerGameHistoryCompanion.insert(
+                matchId: match,
+                playerSessionId: member,
+                team: MatchTeam.a,
+              ),
+          ]);
+        });
+      });
+      final localHistory = (await next()).players.first;
+      expect(localHistory.completedGames, 1);
+      expect(localHistory.playMinutes, 1);
+      expect(localHistory.consecutiveGames, 1);
+      expect(localHistory.teammateCounts, {'member-1': 1});
+      expect(localHistory.opponentCounts, {'member-2': 1, 'member-3': 1});
+
+      final otherHistory =
+          (await repository.watchSessionState('other').first)!.players.single;
+      expect(otherHistory.completedGames, 1);
+      expect(otherHistory.playMinutes, 3);
+      expect(otherHistory.consecutiveGames, 1);
+      expect(otherHistory.teammateCounts, isEmpty);
+      expect(otherHistory.opponentCounts, isEmpty);
+
       await repository.deleteSession(
         cmdId: 'delete',
         sessionId: 'session',
