@@ -209,6 +209,40 @@ void main() {
     },
   );
 
+  test('refill requires a committed completion and allows retry', () async {
+    await roster('live', court: 'court-2');
+    await roster('waiting');
+    await db.customStatement("""
+      CREATE TRIGGER reject_completion BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'completeMatch'
+      BEGIN
+        SELECT RAISE(ABORT, 'Completion failed');
+      END
+    """);
+
+    await expectLater(complete('live'), throwsA(isException));
+    await expectLater(
+      refill('live'),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Refill requires a committed match completion',
+        ),
+      ),
+    );
+    expect((await state()).matches.single.status, MatchStatus.inProgress);
+    expect(await db.select(db.playerGameHistory).get(), isEmpty);
+
+    await db.customStatement('DROP TRIGGER reject_completion');
+    await complete('live');
+    await refill('live');
+    expect(
+      (await state()).matches.where((match) => match.isAutoSuggestion),
+      isNotEmpty,
+    );
+  });
+
   test('the freed court gets the only eligible group', () async {
     await roster('live', court: 'court-2');
     await complete('live');
