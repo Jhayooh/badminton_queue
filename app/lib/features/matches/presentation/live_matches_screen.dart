@@ -198,9 +198,16 @@ class LiveMatchesScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await ref
+      final result = await ref
           .read(matchCompletionProvider.notifier)
           .complete(sessionId, match.id);
+      if (result == MatchCompletionResult.refillFailed && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Match completed. Could not refill the court.'),
+          ),
+        );
+      }
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

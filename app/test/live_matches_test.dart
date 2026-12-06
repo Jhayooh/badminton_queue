@@ -876,8 +876,18 @@ void main() {
         expect(firstCourt, findsOneWidget);
         expect(queue.read().requireValue, isEmpty);
         await expectUnchanged();
+        tester
+            .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+            .removeCurrentSnackBar();
 
         await database.customStatement('DROP TRIGGER reject_completion');
+        await database.customStatement("""
+          CREATE TRIGGER reject_refill BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'applySuggestions'
+          BEGIN
+            SELECT RAISE(ABORT, 'Refill failed');
+          END
+        """);
         final released = Completer<void>();
         final queueUpdate = container.listen(waitingQueueProvider('session'), (
           _,
@@ -902,6 +912,10 @@ void main() {
         await confirm();
         await released.future.timeout(const Duration(seconds: 5));
         await tester.pumpAndSettle();
+        expect(
+          find.text('Match completed. Could not refill the court.'),
+          findsOneWidget,
+        );
         expect(firstCourt, findsNothing);
         expect(find.text('Court 2'), findsOneWidget);
         expect(queue.read().requireValue!.map((player) => player.name), [
