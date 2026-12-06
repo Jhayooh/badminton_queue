@@ -1,6 +1,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+String formatNewSessionEnd(BuildContext context, DateTime start, DateTime end) {
+  final time = TimeOfDay.fromDateTime(end).format(context);
+  return DateUtils.isSameDay(start, end) ? time : '$time (next day)';
+}
+
 String formatSessionEnd(BuildContext context, DateTime end) {
   final local = end.toLocal();
   final localization = MaterialLocalizations.of(context);
