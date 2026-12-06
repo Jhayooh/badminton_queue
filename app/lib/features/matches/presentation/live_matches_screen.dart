@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sessions/domain/session_providers.dart';
 import '../domain/live_matches_provider.dart';
+import '../domain/match_cancellation.dart';
 import '../domain/match_completion.dart';
 import '../domain/match_start.dart';
+import '../domain/match_write.dart';
 import 'manual_match_screen.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
@@ -19,6 +21,8 @@ class LiveMatchesScreen extends ConsumerWidget {
     final completing = ref.watch(matchCompletionProvider);
     final starting = ref.watch(matchStartProvider);
     final pausing = ref.watch(matchPauseProvider);
+    final cancelling = ref.watch(matchCancellationProvider);
+    final writing = ref.watch(matchWriteProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Live matches'),
@@ -54,6 +58,16 @@ class LiveMatchesScreen extends ConsumerWidget {
               for (final match in rows)
                 ListTile(
                   key: ValueKey(match.id),
+                  trailing: TextButton(
+                    onPressed: writing.contains(match.id)
+                        ? null
+                        : () => _confirmCancellation(context, ref, match),
+                    child: Text(switch (cancelling[match.id]) {
+                      MatchCancellationStatus.pending => 'Cancelling…',
+                      MatchCancellationStatus.failed => 'Retry cancellation',
+                      null => 'Cancel match',
+                    }),
+                  ),
                   title: Text(
                     match.courtNumber == null
                         ? 'Court unavailable'
@@ -63,13 +77,15 @@ class LiveMatchesScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${match.teamA} vs ${match.teamB}'),
+                      if (cancelling[match.id] ==
+                          MatchCancellationStatus.failed)
+                        const Text('Could not cancel match.'),
                       if (match.isConfirmed) ...[
                         const Text('Confirmed'),
                         if (starting[match.id] == MatchStartStatus.failed)
                           const Text('Could not start match.'),
                         TextButton(
-                          onPressed:
-                              starting[match.id] == MatchStartStatus.pending
+                          onPressed: writing.contains(match.id)
                               ? null
                               : () => ref
                                     .read(matchStartProvider.notifier)
@@ -96,9 +112,7 @@ class LiveMatchesScreen extends ConsumerWidget {
                                 : 'Could not pause match. Try again.',
                           ),
                         TextButton(
-                          onPressed:
-                              completing.contains(match.id) ||
-                                  pausing[match.id] == MatchPauseStatus.pending
+                          onPressed: writing.contains(match.id)
                               ? null
                               : () => ref
                                     .read(matchPauseProvider.notifier)
@@ -112,9 +126,7 @@ class LiveMatchesScreen extends ConsumerWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed:
-                              completing.contains(match.id) ||
-                                  pausing[match.id] == MatchPauseStatus.pending
+                          onPressed: writing.contains(match.id)
                               ? null
                               : () => _confirmCompletion(context, ref, match),
                           child: Text(
@@ -132,6 +144,34 @@ class LiveMatchesScreen extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  Future<void> _confirmCancellation(
+    BuildContext context,
+    WidgetRef ref,
+    LiveMatchRow match,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel this match?'),
+        content: Text('${match.teamA} vs ${match.teamB}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep match'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm cancellation'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await ref
+        .read(matchCancellationProvider.notifier)
+        .cancel(sessionId, match.id);
   }
 
   Future<void> _confirmCompletion(

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
+import 'package:court_queue/features/matches/domain/match_cancellation.dart';
 import 'package:court_queue/features/matches/domain/match_completion.dart';
 import 'package:court_queue/features/matches/domain/match_start.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
@@ -183,6 +184,129 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final (id, status, label) in [
+    ('match-1', MatchStatus.inProgress, 'Playing'),
+    ('match-2', MatchStatus.inProgress, 'Paused'),
+    ('up-next', MatchStatus.confirmed, 'Confirmed'),
+  ]) {
+    testWidgets('cancels a $label match after dismissal and write retry', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final db = CourtQueueDatabase(NativeDatabase.memory());
+        final now = _start.add(const Duration(seconds: 50));
+        final container = ProviderContainer(
+          overrides: [
+            databaseProvider.overrideWith((ref) => db),
+            liveMatchClockProvider.overrideWithValue(now.toLocal),
+          ],
+        );
+        try {
+          await _seed(db);
+          await (db.update(db.matches)
+                ..where((row) => row.id.equals('up-next')))
+              .write(const MatchesCompanion(origin: Value(MatchOrigin.manual)));
+          await db.customStatement('''
+            CREATE TRIGGER reject_cancellation BEFORE INSERT ON session_events
+            WHEN NEW.kind = 'cancelMatch'
+            BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+          ''');
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: const MaterialApp(
+                home: LiveMatchesScreen(sessionId: 'session'),
+              ),
+            ),
+          );
+          await container.read(sessionStateProvider('session').future);
+          await tester.pumpAndSettle();
+
+          final row = find.byKey(ValueKey(id));
+          Finder within(String text) =>
+              find.descendant(of: row, matching: find.text(text));
+          Future<MatchRow> persisted() => (db.select(
+            db.matches,
+          )..where((row) => row.id.equals(id))).getSingle();
+          Future<void> openConfirmation(String action) async {
+            await tester.ensureVisible(within(action));
+            await tester.tap(within(action));
+            await tester.pumpAndSettle();
+            expect(find.text('Cancel this match?'), findsOneWidget);
+          }
+
+          Future<void> confirm(MatchCancellationStatus? expected) async {
+            final finished = Completer<void>();
+            final listener = container.listen(matchCancellationProvider, (
+              before,
+              after,
+            ) {
+              if (before?[id] == MatchCancellationStatus.pending &&
+                  after[id] == expected) {
+                finished.complete();
+              }
+            });
+            try {
+              await tester.tap(find.text('Confirm cancellation'));
+              await finished.future.timeout(const Duration(seconds: 5));
+              await tester.pumpAndSettle();
+            } finally {
+              listener.close();
+            }
+          }
+
+          final original = await persisted();
+          final assignments = await db.select(db.matchPlayers).get();
+          final players = await db.select(db.playerSessions).get();
+          expect(original.status, status);
+          expect(within(label), findsOneWidget);
+          await openConfirmation('Cancel match');
+          await tester.tap(find.text('Keep match'));
+          await tester.pumpAndSettle();
+          expect(await persisted(), original);
+          expect(await db.select(db.sessionEvents).get(), hasLength(1));
+
+          await openConfirmation('Cancel match');
+          await confirm(MatchCancellationStatus.failed);
+          expect(within('Could not cancel match.'), findsOneWidget);
+          expect(within(label), findsOneWidget);
+          expect(await persisted(), original);
+          expect(await db.select(db.matchPlayers).get(), assignments);
+          expect(await db.select(db.playerSessions).get(), players);
+          expect(await db.select(db.sessionEvents).get(), hasLength(1));
+
+          await db.customStatement('DROP TRIGGER reject_cancellation');
+          await openConfirmation('Retry cancellation');
+          await confirm(null);
+          expect(row, findsNothing);
+          final cancelled = await persisted();
+          expect(cancelled.status, MatchStatus.cancelled);
+          expect(
+            cancelled.actualEndAt,
+            status == MatchStatus.inProgress
+                ? now.millisecondsSinceEpoch
+                : null,
+          );
+          final updatedAssignments = await db.select(db.matchPlayers).get();
+          expect(
+            updatedAssignments.where((assignment) => assignment.isLocked),
+            assignments.where((assignment) => assignment.matchId != id),
+          );
+          expect(await db.select(db.playerGameHistory).get(), isEmpty);
+          final events = await db.select(db.sessionEvents).get();
+          expect(events.map((event) => event.kind), [
+            SessionCommandKind.createSession,
+            SessionCommandKind.cancelMatch,
+          ]);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await db.close();
+        }
+      });
+    });
+  }
 
   for (final failure in ['none', 'write', 'occupied court']) {
     testWidgets('starts a confirmed match with initial failure: $failure', (

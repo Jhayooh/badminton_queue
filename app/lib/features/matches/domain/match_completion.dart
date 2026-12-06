@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../sessions/domain/session_providers.dart';
 import 'live_matches_provider.dart';
+import 'match_write.dart';
 
 final matchCompletionProvider = NotifierProvider<MatchCompletion, Set<String>>(
   MatchCompletion.new,
@@ -17,10 +18,8 @@ class MatchCompletion extends Notifier<Set<String>> {
   Set<String> build() => const {};
 
   Future<void> complete(String sessionId, String matchId) async {
-    if (state.contains(matchId) ||
-        ref.read(matchPauseProvider)[matchId] == MatchPauseStatus.pending) {
-      return;
-    }
+    final writes = ref.read(matchWriteProvider.notifier);
+    if (!writes.tryAcquire(matchId)) return;
     state = {...state, matchId};
     try {
       final clock = ref.read(liveMatchClockProvider);
@@ -32,7 +31,10 @@ class MatchCompletion extends Notifier<Set<String>> {
         now: clock().toUtc(),
       );
     } finally {
-      if (ref.mounted) state = {...state}..remove(matchId);
+      if (ref.mounted) {
+        state = {...state}..remove(matchId);
+        writes.release(matchId);
+      }
     }
   }
 }
@@ -53,10 +55,6 @@ class MatchPause extends Notifier<Map<String, MatchPauseStatus>> {
     String matchId, {
     required bool pause,
   }) async {
-    if (state[matchId] == MatchPauseStatus.pending ||
-        ref.read(matchCompletionProvider).contains(matchId)) {
-      return;
-    }
     final snapshot = sessionStateProvider(sessionId);
     final match = ref
         .read(snapshot)
@@ -67,6 +65,8 @@ class MatchPause extends Notifier<Map<String, MatchPauseStatus>> {
         .firstOrNull;
     if (match == null || (match.pausedAt != null) == pause) return;
 
+    final writes = ref.read(matchWriteProvider.notifier);
+    if (!writes.tryAcquire(matchId)) return;
     state = {...state, matchId: MatchPauseStatus.pending};
     final observed = Completer<void>();
     final subscription = ref.listen(snapshot, (_, next) {
@@ -100,6 +100,7 @@ class MatchPause extends Notifier<Map<String, MatchPauseStatus>> {
         state = failed
             ? {...state, matchId: MatchPauseStatus.failed}
             : ({...state}..remove(matchId));
+        writes.release(matchId);
       }
     }
   }
