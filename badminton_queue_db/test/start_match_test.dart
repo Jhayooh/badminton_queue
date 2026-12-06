@@ -256,6 +256,45 @@ void main() {
       await confirm(approval: approvalFor(2, 2));
     });
 
+    test('rejects an approved lineup when persisted rules forbid it', () async {
+      final config = db.update(db.schedulingConfigs)
+        ..where((row) => row.sessionId.equals('session'));
+      Future<void> setVerdict(Verdict verdict) => config.write(
+        SchedulingConfigsCompanion(
+          configJson: Value(
+            encodeSchedulingConfig(
+              SchedulingConfig(
+                matrix: CompatibilityMatrix(
+                  allowedTeamTypes: const {'2-2'},
+                  rules: [MatchupRule('2-2', '2-2', verdict)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await setVerdict(Verdict.needsApproval);
+      final approval = approvalFor(2, 2);
+      await setVerdict(Verdict.forbidden);
+      final before = await snapshot();
+      await expectLater(confirm(approval: approval), throwsStateError);
+      expect(await snapshot(), before);
+
+      await config.write(
+        const SchedulingConfigsCompanion(configJson: Value('{')),
+      );
+      await expectLater(confirm(approval: approval), throwsFormatException);
+      expect(await snapshot(), before);
+
+      await setVerdict(Verdict.needsApproval);
+      await confirm(approval: approval);
+      expect(
+        (await db.select(db.matches).getSingle()).status,
+        MatchStatus.confirmed,
+      );
+    });
+
     test(
       'rejects stale approval when the new skills also require approval',
       () async {
