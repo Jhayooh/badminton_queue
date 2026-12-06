@@ -18,6 +18,32 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _start = DateTime.utc(2026, 12, 4);
 
+class _GatedPauseRepository extends SessionRepository {
+  _GatedPauseRepository(super.database);
+
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> pauseMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) async {
+    calls++;
+    if (!entered.isCompleted) entered.complete();
+    await release.future;
+    await super.pauseMatch(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      matchId: matchId,
+      now: now,
+    );
+  }
+}
+
 class _GatedStartRepository extends SessionRepository {
   _GatedStartRepository(super.database);
 
@@ -361,10 +387,11 @@ void main() {
         await container.read(sessionStateProvider('session').future);
         await tester.pumpAndSettle();
 
-        Finder actionFor(String matchId) => find.descendant(
-          of: find.byKey(ValueKey(matchId)),
-          matching: find.byType(TextButton),
-        );
+        Finder actionFor(String matchId, [String label = 'Complete match']) =>
+            find.descendant(
+              of: find.byKey(ValueKey(matchId)),
+              matching: find.widgetWithText(TextButton, label),
+            );
 
         final firstAction = actionFor('match-1');
         await tester.tap(firstAction);
@@ -373,7 +400,23 @@ void main() {
         await tester.tap(find.text('Complete'));
         await tester.pumpAndSettle();
         expect(repository.calls, 1);
-        expect(tester.widget<TextButton>(firstAction).onPressed, isNull);
+        expect(
+          tester
+              .widget<TextButton>(actionFor('match-1', 'Completing…'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(
+                find.widgetWithText(TextButton, 'Pause match'),
+              )
+              .onPressed,
+          isNull,
+        );
+        await container
+            .read(matchPauseProvider.notifier)
+            .setPaused('session', 'match-1', pause: true);
         expect(
           tester.widget<TextButton>(actionFor('match-2')).onPressed,
           isNotNull,
@@ -396,6 +439,167 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         container.dispose();
         await database.close();
+      }
+    });
+  });
+
+  testWidgets('pause and resume use committed state and allow retry', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final db = CourtQueueDatabase(NativeDatabase.memory());
+      final repository = _GatedPauseRepository(db);
+      var now = _start.add(const Duration(seconds: 50));
+      final container = ProviderContainer(
+        overrides: [
+          sessionRepositoryProvider.overrideWith((ref) => repository),
+          liveMatchClockProvider.overrideWithValue(() => now.toLocal()),
+        ],
+      );
+      try {
+        await _seed(db);
+        await db.customStatement('''
+          CREATE TRIGGER reject_pause BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'pauseMatch'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        ''');
+        final assignments = await db.select(db.matchPlayers).get();
+        final players = await db.select(db.playerSessions).get();
+        Future<MatchRow> persisted(String id) => (db.select(
+          db.matches,
+        )..where((row) => row.id.equals(id))).getSingle();
+        final otherCourt = await persisted('match-2');
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        await container.read(sessionStateProvider('session').future);
+        await tester.pumpAndSettle();
+
+        const firstId = 'match-1';
+        final firstCourt = find.byKey(const ValueKey(firstId));
+        Finder onCourt(String label, {String id = firstId}) => find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.text(label),
+        );
+        Finder button(String label, {String id = firstId}) => find.ancestor(
+          of: onCourt(label, id: id),
+          matching: find.byType(TextButton),
+        );
+        Future<void> awaitText(String label) async {
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (onCourt(label).evaluate().isEmpty &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump(const Duration(seconds: 1));
+          }
+          expect(onCourt(label), findsOneWidget);
+        }
+
+        await tester.tap(onCourt('Pause match'));
+        await repository.entered.future.timeout(const Duration(seconds: 5));
+        await tester.pump();
+        expect(onCourt('Playing'), findsOneWidget);
+        expect(
+          tester.widget<TextButton>(button('Pause match')).onPressed,
+          isNull,
+        );
+        expect(
+          tester.widget<TextButton>(button('Complete match')).onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(button('Resume match', id: 'match-2'))
+              .onPressed,
+          isNotNull,
+        );
+        final pause = container.read(matchPauseProvider.notifier);
+        await pause.setPaused('session', firstId, pause: true);
+        await pause.setPaused('session', firstId, pause: false);
+        await container
+            .read(matchCompletionProvider.notifier)
+            .complete('session', firstId);
+        expect(repository.calls, 1);
+        repository.release.complete();
+        await awaitText('Could not pause match. Try again.');
+        expect(onCourt('Playing'), findsOneWidget);
+        expect((await persisted(firstId)).pausedAt, isNull);
+        expect(await db.select(db.playerGameHistory).get(), isEmpty);
+
+        await db.customStatement('DROP TRIGGER reject_pause');
+        await tester.tap(onCourt('Pause match'));
+        await awaitText('Paused');
+        expect(onCourt('Could not pause match. Try again.'), findsNothing);
+        expect((await persisted(firstId)).pausedAt, now.millisecondsSinceEpoch);
+        now = now.add(const Duration(seconds: 20));
+        await tester.pump(const Duration(seconds: 1));
+        expect(onCourt('00:45 elapsed'), findsOneWidget);
+        expect(await persisted('match-2'), otherCourt);
+        expect(await db.select(db.matchPlayers).get(), assignments);
+        expect(await db.select(db.playerSessions).get(), players);
+
+        final pausedMatch = await persisted(firstId);
+        await db.customStatement('''
+          CREATE TRIGGER reject_resume BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'resumeMatch'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        ''');
+        await tester.tap(onCourt('Resume match'));
+        await awaitText('Could not resume match. Try again.');
+        expect(onCourt('Paused'), findsOneWidget);
+        expect(onCourt('00:45 elapsed'), findsOneWidget);
+        expect(await persisted(firstId), pausedMatch);
+        expect(
+          tester.widget<TextButton>(button('Resume match')).onPressed,
+          isNotNull,
+        );
+        expect(
+          tester.widget<TextButton>(button('Complete match')).onPressed,
+          isNotNull,
+        );
+
+        await db.customStatement('DROP TRIGGER reject_resume');
+        now = now.add(const Duration(seconds: 5));
+        await tester.tap(onCourt('Resume match'));
+        await awaitText('Playing');
+        expect(onCourt('Could not resume match. Try again.'), findsNothing);
+        expect(onCourt('00:45 elapsed'), findsOneWidget);
+        expect((await persisted(firstId)).pausedTotalMs, 30000);
+        now = now.add(const Duration(seconds: 5));
+        await awaitText('00:50 elapsed');
+        expect(await persisted('match-2'), otherCourt);
+        expect(await db.select(db.matchPlayers).get(), assignments);
+        expect(await db.select(db.playerSessions).get(), players);
+
+        await tester.tap(onCourt('Pause match'));
+        await awaitText('Paused');
+        now = now.add(const Duration(minutes: 2));
+        await tester.pump(const Duration(seconds: 1));
+        expect(onCourt('00:50 elapsed'), findsOneWidget);
+        await tester.tap(onCourt('Complete match'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Complete'));
+        for (var i = 0; i < 100 && firstCourt.evaluate().isNotEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+        expect(firstCourt, findsNothing);
+        final completed = await persisted(firstId);
+        expect(completed.status, MatchStatus.completed);
+        expect(completed.actualEndAt, now.millisecondsSinceEpoch);
+        expect(completed.playedDurationMs, 50000);
+        expect(await db.select(db.playerGameHistory).get(), hasLength(4));
+        expect(await persisted('match-2'), otherCourt);
+      } finally {
+        if (!repository.release.isCompleted) repository.release.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await db.close();
       }
     });
   });

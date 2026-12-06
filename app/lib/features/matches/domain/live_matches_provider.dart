@@ -60,6 +60,16 @@ final _liveMatchNowProvider = StreamProvider.autoDispose<DateTime>((ref) {
   return samples.stream;
 });
 
+final _liveMatchSnapshotTimeProvider = Provider.autoDispose
+    .family<DateTime?, String>((ref, sessionId) {
+      final session = ref.watch(sessionStateProvider(sessionId)).asData?.value;
+      if (session?.matches.any((match) => match.isActive) != true ||
+          !_appIsForeground(WidgetsBinding.instance.lifecycleState)) {
+        return null;
+      }
+      return ref.watch(liveMatchClockProvider)().toUtc();
+    });
+
 final liveMatchesProvider = Provider.autoDispose
     .family<AsyncValue<List<LiveMatchRow>?>, String>((ref, sessionId) {
       final snapshot = ref.watch(sessionStateProvider(sessionId));
@@ -75,13 +85,17 @@ final liveMatchesProvider = Provider.autoDispose
             .toList();
         if (visible.isEmpty) return const [];
 
-        final clock = ref.watch(liveMatchClockProvider);
-        final now = visible.any((match) => match.isActive)
-            ? ref.watch(_liveMatchNowProvider).value ??
-                  (_appIsForeground(WidgetsBinding.instance.lifecycleState)
-                      ? clock().toUtc()
-                      : null)
-            : null;
+        DateTime? now;
+        if (visible.any((match) => match.isActive)) {
+          final tick = ref.watch(_liveMatchNowProvider).value;
+          final snapshotTime = ref.watch(
+            _liveMatchSnapshotTimeProvider(sessionId),
+          );
+          // A committed resume can arrive before the next timer sample.
+          now = tick == null || (snapshotTime?.isAfter(tick) ?? false)
+              ? snapshotTime
+              : tick;
+        }
         final courtNumbers = {
           for (final court in session.courts) court.id: court.number,
         };

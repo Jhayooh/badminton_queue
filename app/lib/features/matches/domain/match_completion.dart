@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -15,7 +17,10 @@ class MatchCompletion extends Notifier<Set<String>> {
   Set<String> build() => const {};
 
   Future<void> complete(String sessionId, String matchId) async {
-    if (state.contains(matchId)) return;
+    if (state.contains(matchId) ||
+        ref.read(matchPauseProvider)[matchId] == MatchPauseStatus.pending) {
+      return;
+    }
     state = {...state, matchId};
     try {
       final clock = ref.read(liveMatchClockProvider);
@@ -28,6 +33,74 @@ class MatchCompletion extends Notifier<Set<String>> {
       );
     } finally {
       if (ref.mounted) state = {...state}..remove(matchId);
+    }
+  }
+}
+
+enum MatchPauseStatus { pending, failed }
+
+final matchPauseProvider =
+    NotifierProvider<MatchPause, Map<String, MatchPauseStatus>>(MatchPause.new);
+
+class MatchPause extends Notifier<Map<String, MatchPauseStatus>> {
+  static const _uuid = Uuid();
+
+  @override
+  Map<String, MatchPauseStatus> build() => const {};
+
+  Future<void> setPaused(
+    String sessionId,
+    String matchId, {
+    required bool pause,
+  }) async {
+    if (state[matchId] == MatchPauseStatus.pending ||
+        ref.read(matchCompletionProvider).contains(matchId)) {
+      return;
+    }
+    final snapshot = sessionStateProvider(sessionId);
+    final match = ref
+        .read(snapshot)
+        .asData
+        ?.value
+        ?.matches
+        .where((match) => match.id == matchId && match.isActive)
+        .firstOrNull;
+    if (match == null || (match.pausedAt != null) == pause) return;
+
+    state = {...state, matchId: MatchPauseStatus.pending};
+    final observed = Completer<void>();
+    final subscription = ref.listen(snapshot, (_, next) {
+      final current = next.asData?.value?.matches
+          .where((match) => match.id == matchId && match.isActive)
+          .firstOrNull;
+      if (!observed.isCompleted &&
+          (next.hasError ||
+              (next is AsyncData &&
+                  (current == null || (current.pausedAt != null) == pause)))) {
+        observed.complete();
+      }
+    });
+    var failed = false;
+    try {
+      final clock = ref.read(liveMatchClockProvider);
+      final repository = await ref.read(sessionRepositoryProvider.future);
+      final command = pause ? repository.pauseMatch : repository.resumeMatch;
+      await command(
+        cmdId: _uuid.v4(),
+        sessionId: sessionId,
+        matchId: matchId,
+        now: clock().toUtc(),
+      );
+      if (ref.mounted) await observed.future;
+    } catch (_) {
+      failed = true;
+    } finally {
+      subscription.close();
+      if (ref.mounted) {
+        state = failed
+            ? {...state, matchId: MatchPauseStatus.failed}
+            : ({...state}..remove(matchId));
+      }
     }
   }
 }
