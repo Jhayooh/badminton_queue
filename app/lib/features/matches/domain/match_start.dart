@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../sessions/domain/session_providers.dart';
 import 'live_matches_provider.dart';
+import 'match_write.dart';
 
 enum MatchStartStatus { pending, failed }
 
@@ -16,7 +17,8 @@ class MatchStart extends Notifier<Map<String, MatchStartStatus>> {
   Map<String, MatchStartStatus> build() => const {};
 
   Future<void> start(String sessionId, String matchId) async {
-    if (state[matchId] == MatchStartStatus.pending) return;
+    final writes = ref.read(matchWriteProvider.notifier);
+    if (!writes.tryAcquire(matchId)) return;
     state = {...state, matchId: MatchStartStatus.pending};
     var failed = false;
     try {
@@ -35,6 +37,7 @@ class MatchStart extends Notifier<Map<String, MatchStartStatus>> {
         state = failed
             ? {...state, matchId: MatchStartStatus.failed}
             : ({...state}..remove(matchId));
+        writes.release(matchId);
       }
     }
   }
