@@ -31,6 +31,7 @@ enum SessionCommandKind {
   pauseMatch,
   resumeMatch,
   cancelMatch,
+  applySuggestions,
 }
 
 class DuplicateCourtNumberException implements Exception {
