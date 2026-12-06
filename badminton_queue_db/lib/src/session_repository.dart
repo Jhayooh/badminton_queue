@@ -660,23 +660,7 @@ class SessionRepository {
         throw StateError('Match $matchId has invalid pause timestamps');
       }
 
-      // Accumulated pause duration alone cannot detect a backdated pause
-      // after a resume when the match has already accrued playing time.
-      final events = _db.sessionEvents;
-      final lastResume =
-          await (_db.select(events)
-                ..where(
-                  (row) =>
-                      row.sessionId.equals(sessionId) &
-                      row.matchId.equals(matchId) &
-                      row.kind.equalsValue(SessionCommandKind.resumeMatch),
-                )
-                ..orderBy([(row) => OrderingTerm.desc(row.occurredAt)])
-                ..limit(1))
-              .getSingleOrNull();
-      if (lastResume != null && playUntil < lastResume.occurredAt) {
-        throw StateError('Match $matchId pause precedes its last resume');
-      }
+      await _requireAtOrAfterLatestResume(sessionId, matchId, playUntil);
 
       await (_db.update(matches)..where((_) => matchFilter)).write(
         MatchesCompanion(
@@ -689,6 +673,28 @@ class SessionRepository {
     },
     eventMatchId: matchId,
   );
+
+  Future<void> _requireAtOrAfterLatestResume(
+    String sessionId,
+    String matchId,
+    int playUntil,
+  ) async {
+    // Accumulated pause duration cannot establish when the last pause ended.
+    final lastResume =
+        await (_db.select(_db.sessionEvents)
+              ..where(
+                (row) =>
+                    row.sessionId.equals(sessionId) &
+                    row.matchId.equals(matchId) &
+                    row.kind.equalsValue(SessionCommandKind.resumeMatch),
+              )
+              ..orderBy([(row) => OrderingTerm.desc(row.occurredAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (lastResume != null && playUntil < lastResume.occurredAt) {
+      throw StateError('Match $matchId play cutoff precedes its latest resume');
+    }
+  }
 
   /// Completes a live doubles match. The completion event carries the match
   /// ID and end time; its retained match row identifies the freed court.
@@ -729,6 +735,7 @@ class SessionRepository {
           paused > playUntil - start) {
         throw StateError('Match $matchId has invalid completion timestamps');
       }
+      await _requireAtOrAfterLatestResume(sessionId, matchId, playUntil);
 
       final assignments = _db.matchPlayers;
       final roster = await (_db.select(

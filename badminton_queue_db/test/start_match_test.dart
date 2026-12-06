@@ -1014,6 +1014,32 @@ void main() {
     });
 
     test(
+      'rejects completion before the latest resume and allows retry',
+      () async {
+        await seedMatch('live', court: 'court-2', players: [4, 5, 6, 7]);
+        await start('live');
+        DateTime at(int seconds) => now.add(Duration(seconds: seconds));
+        await pause('pause-1', at(2));
+        await resume('resume-1', at(4));
+        await pause('pause-2', at(10));
+        await resume('resume-2', at(20));
+
+        final before = await snapshot();
+        await expectLater(complete(id: 'live', at: at(15)), throwsStateError);
+        expect(await snapshot(), before);
+
+        await complete(id: 'live', at: at(20));
+        final completed = await (db.select(
+          db.matches,
+        )..where((row) => row.id.equals('live'))).getSingle();
+        expect(completed.status, MatchStatus.completed);
+        expect(completed.actualEndAt, at(20).millisecondsSinceEpoch);
+        expect(completed.pausedTotalMs, 12000);
+        expect(completed.playedDurationMs, 8000);
+      },
+    );
+
+    test(
       'records teams and played time, and frees the court and players',
       () async {
         await start('first');
