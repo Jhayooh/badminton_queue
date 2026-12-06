@@ -746,7 +746,9 @@ void main() {
       await original.close();
     }
     final reopened = CourtQueueDatabase(NativeDatabase(file));
-    addTearDown(reopened.close);
+    addTearDown(() async {
+      if (identical(db, reopened)) await reopened.close();
+    });
     db = reopened;
     repository = SessionRepository(reopened);
     final state = (await repository.watchSessionState('session').first)!;
@@ -775,6 +777,32 @@ void main() {
         running.pausedTotalMs;
     expect(frozenElapsed, 120456);
     expect(resumedElapsed, frozenElapsed);
+
+    await reopened.close();
+    final afterResume = CourtQueueDatabase(NativeDatabase(file));
+    addTearDown(afterResume.close);
+    db = afterResume;
+    repository = SessionRepository(afterResume);
+
+    Future<void> completeAt(DateTime at) => repository.completeMatch(
+      cmdId: 'complete-live',
+      sessionId: 'session',
+      matchId: 'live',
+      now: at,
+    );
+    final before = await snapshot();
+    await expectLater(
+      completeAt(resumedAt.subtract(const Duration(milliseconds: 1))),
+      throwsStateError,
+    );
+    expect(await snapshot(), before);
+
+    await completeAt(resumedAt);
+    final completed = await db.select(db.matches).getSingle();
+    expect(completed.status, MatchStatus.completed);
+    expect(completed.actualEndAt, resumedAt.millisecondsSinceEpoch);
+    expect(completed.pausedTotalMs, 2345);
+    expect(completed.playedDurationMs, frozenElapsed);
   });
 
   test(
