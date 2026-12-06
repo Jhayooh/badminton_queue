@@ -253,6 +253,27 @@ void main() {
   });
 
   test(
+    'rejects a previously valid plan after a profile skill change',
+    () async {
+      final plan = SchedulePlan(upserts: [proposal()]);
+      final players = PlayerRepository(db);
+      final original = (await players.watchPlayer('p0').first)!;
+      await players.updatePlayer(
+        cmdId: 'raise-skill',
+        player: original.copyWith(skillLevel: 4),
+      );
+
+      await expectRejected(plan);
+      expect(await db.select(db.matches).get(), isEmpty);
+      expect(await db.select(db.matchPlayers).get(), isEmpty);
+
+      await players.updatePlayer(cmdId: 'restore-skill', player: original);
+      await apply(plan);
+      expect(await version(), 2);
+    },
+  );
+
+  test(
     'revalidates current attendance, team shape, and persisted rules',
     () async {
       await expectRejected(
