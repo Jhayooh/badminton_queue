@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/matches/presentation/manual_match_screen.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -18,6 +21,26 @@ class _SkillChangingRepository extends SessionRepository {
 
   final CourtQueueDatabase db;
   bool changeSkillBeforeConfirmation = false;
+  int configReadAttempts = 0;
+  int sessionReadAttempts = 0;
+  bool failFirstConfigRead = false;
+
+  @override
+  Stream<SessionState?> watchSessionState(String sessionId) {
+    sessionReadAttempts++;
+    return super.watchSessionState(sessionId);
+  }
+
+  @override
+  Stream<SchedulingConfigSnapshot?> watchSchedulingConfigSnapshot(
+    String sessionId,
+  ) {
+    configReadAttempts++;
+    if (failFirstConfigRead && configReadAttempts == 1) {
+      return Stream.error(StateError('Config read failed'));
+    }
+    return super.watchSchedulingConfigSnapshot(sessionId);
+  }
 
   @override
   Future<void> confirmManualMatch({
@@ -28,7 +51,6 @@ class _SkillChangingRepository extends SessionRepository {
     required List<String> teamA,
     required List<String> teamB,
     required DateTime now,
-    CompatibilityMatrix? matrix,
     ManualMatchApproval? approval,
   }) async {
     if (changeSkillBeforeConfirmation) {
@@ -44,7 +66,6 @@ class _SkillChangingRepository extends SessionRepository {
       teamA: teamA,
       teamB: teamB,
       now: now,
-      matrix: matrix,
       approval: approval,
     );
   }
@@ -126,7 +147,7 @@ void main() {
     testWidgets(
       requiresApproval
           ? 'rejects forbidden teams, requires approval, and retries a failed write'
-          : 'selects distinct eligible players and confirms a match in SQLite',
+          : 'updates the preview from persisted rules and confirms in SQLite',
       (tester) async {
         await tester.runAsync(() async {
           final db = CourtQueueDatabase(NativeDatabase.memory());
@@ -273,6 +294,60 @@ void main() {
               );
               await tester.tap(find.text('I approve this matchup'));
               await tester.pumpAndSettle();
+            } else {
+              expect(find.text('Allowed: 1-3 vs 2-2'), findsOneWidget);
+              final config = (await db.select(db.schedulingConfigs).getSingle())
+                  .configJson;
+              final json = jsonDecode(config) as Map<String, dynamic>;
+              final matrix = json['matrix'] as Map<String, dynamic>;
+              final rules = matrix['rules'] as List<dynamic>;
+              final rule = rules.cast<Map<String, dynamic>>().singleWhere(
+                (rule) => rule['teamA'] == '1-3' && rule['teamB'] == '2-2',
+              );
+              Future<void> setVerdict(String verdict) async {
+                rule['verdict'] = verdict;
+                await (db.update(
+                  db.schedulingConfigs,
+                )..where((row) => row.sessionId.equals(_session))).write(
+                  SchedulingConfigsCompanion(
+                    configJson: Value(jsonEncode(json)),
+                  ),
+                );
+              }
+
+              await setVerdict('needsApproval');
+              final approvalLabel = find.text('I approve this matchup');
+              await _pumpUntil(
+                tester,
+                find.text('Organizer approval needed: 1-3 vs 2-2'),
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await tester.tap(approvalLabel);
+              await tester.pumpAndSettle();
+              expect(
+                tester.widget<FilledButton>(_confirm).onPressed,
+                isNotNull,
+              );
+
+              await setVerdict('forbidden');
+              await _pumpUntil(
+                tester,
+                find.text('Matchup 1-3 vs 2-2 is too unbalanced'),
+              );
+              expect(approvalLabel, findsNothing);
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+
+              await setVerdict('needsApproval');
+              await _pumpUntil(tester, approvalLabel);
+              expect(
+                tester
+                    .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                    .value,
+                isFalse,
+              );
+              expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+              await tester.tap(approvalLabel);
+              await tester.pumpAndSettle();
             }
 
             await tester.tap(_confirm);
@@ -305,4 +380,55 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Retry reloads config and session data after a config read error',
+    (tester) async {
+      await tester.runAsync(() async {
+        final db = CourtQueueDatabase(NativeDatabase.memory());
+        final repository = _SkillChangingRepository(db)
+          ..failFirstConfigRead = true;
+        final container = ProviderContainer(
+          overrides: [
+            sessionRepositoryProvider.overrideWith((ref) => repository),
+          ],
+        );
+        try {
+          await _seed(db);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: const MaterialApp(
+                home: ManualMatchScreen(sessionId: _session),
+              ),
+            ),
+          );
+          final retry = find.text('Could not load match options. Retry');
+          await _pumpUntil(tester, retry);
+          expect(repository.configReadAttempts, 1);
+          expect(repository.sessionReadAttempts, 1);
+          await tester.tap(retry);
+          await _pumpUntil(tester, _confirm);
+          expect(repository.configReadAttempts, 2);
+          expect(repository.sessionReadAttempts, 2);
+          expect(retry, findsNothing);
+
+          await tester.tap(find.byKey(const ValueKey('manual-match-court')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Court 1').last);
+          await tester.pumpAndSettle();
+          await _choosePlayer(tester, 0, 0);
+          await _choosePlayer(tester, 1, 4);
+          await _choosePlayer(tester, 2, 2);
+          await _choosePlayer(tester, 3, 3);
+          expect(find.text('Allowed: 1-3 vs 2-2'), findsOneWidget);
+          expect(tester.widget<FilledButton>(_confirm).onPressed, isNotNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await db.close();
+        }
+      });
+    },
+  );
 }

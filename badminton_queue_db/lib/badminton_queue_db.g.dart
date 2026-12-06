@@ -4087,6 +4087,293 @@ class PlayerGameHistoryCompanion
   }
 }
 
+class $SchedulingConfigsTable extends SchedulingConfigs
+    with TableInfo<$SchedulingConfigsTable, SchedulingConfigRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SchedulingConfigsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sessions (id)',
+    ),
+  );
+  static const VerificationMeta _configJsonMeta = const VerificationMeta(
+    'configJson',
+  );
+  @override
+  late final GeneratedColumn<String> configJson = GeneratedColumn<String>(
+    'config_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _compatibilityRevisionMeta =
+      const VerificationMeta('compatibilityRevision');
+  @override
+  late final GeneratedColumn<int> compatibilityRevision = GeneratedColumn<int>(
+    'compatibility_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    sessionId,
+    configJson,
+    compatibilityRevision,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduling_config';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SchedulingConfigRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('config_json')) {
+      context.handle(
+        _configJsonMeta,
+        configJson.isAcceptableOrUnknown(data['config_json']!, _configJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_configJsonMeta);
+    }
+    if (data.containsKey('compatibility_revision')) {
+      context.handle(
+        _compatibilityRevisionMeta,
+        compatibilityRevision.isAcceptableOrUnknown(
+          data['compatibility_revision']!,
+          _compatibilityRevisionMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sessionId};
+  @override
+  SchedulingConfigRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SchedulingConfigRow(
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      configJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}config_json'],
+      )!,
+      compatibilityRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}compatibility_revision'],
+      )!,
+    );
+  }
+
+  @override
+  $SchedulingConfigsTable createAlias(String alias) {
+    return $SchedulingConfigsTable(attachedDatabase, alias);
+  }
+}
+
+class SchedulingConfigRow extends DataClass
+    implements Insertable<SchedulingConfigRow> {
+  final String sessionId;
+  final String configJson;
+  final int compatibilityRevision;
+  const SchedulingConfigRow({
+    required this.sessionId,
+    required this.configJson,
+    required this.compatibilityRevision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['session_id'] = Variable<String>(sessionId);
+    map['config_json'] = Variable<String>(configJson);
+    map['compatibility_revision'] = Variable<int>(compatibilityRevision);
+    return map;
+  }
+
+  SchedulingConfigsCompanion toCompanion(bool nullToAbsent) {
+    return SchedulingConfigsCompanion(
+      sessionId: Value(sessionId),
+      configJson: Value(configJson),
+      compatibilityRevision: Value(compatibilityRevision),
+    );
+  }
+
+  factory SchedulingConfigRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SchedulingConfigRow(
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      configJson: serializer.fromJson<String>(json['configJson']),
+      compatibilityRevision: serializer.fromJson<int>(
+        json['compatibilityRevision'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sessionId': serializer.toJson<String>(sessionId),
+      'configJson': serializer.toJson<String>(configJson),
+      'compatibilityRevision': serializer.toJson<int>(compatibilityRevision),
+    };
+  }
+
+  SchedulingConfigRow copyWith({
+    String? sessionId,
+    String? configJson,
+    int? compatibilityRevision,
+  }) => SchedulingConfigRow(
+    sessionId: sessionId ?? this.sessionId,
+    configJson: configJson ?? this.configJson,
+    compatibilityRevision: compatibilityRevision ?? this.compatibilityRevision,
+  );
+  SchedulingConfigRow copyWithCompanion(SchedulingConfigsCompanion data) {
+    return SchedulingConfigRow(
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      configJson: data.configJson.present
+          ? data.configJson.value
+          : this.configJson,
+      compatibilityRevision: data.compatibilityRevision.present
+          ? data.compatibilityRevision.value
+          : this.compatibilityRevision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SchedulingConfigRow(')
+          ..write('sessionId: $sessionId, ')
+          ..write('configJson: $configJson, ')
+          ..write('compatibilityRevision: $compatibilityRevision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sessionId, configJson, compatibilityRevision);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SchedulingConfigRow &&
+          other.sessionId == this.sessionId &&
+          other.configJson == this.configJson &&
+          other.compatibilityRevision == this.compatibilityRevision);
+}
+
+class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
+  final Value<String> sessionId;
+  final Value<String> configJson;
+  final Value<int> compatibilityRevision;
+  final Value<int> rowid;
+  const SchedulingConfigsCompanion({
+    this.sessionId = const Value.absent(),
+    this.configJson = const Value.absent(),
+    this.compatibilityRevision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SchedulingConfigsCompanion.insert({
+    required String sessionId,
+    required String configJson,
+    this.compatibilityRevision = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : sessionId = Value(sessionId),
+       configJson = Value(configJson);
+  static Insertable<SchedulingConfigRow> custom({
+    Expression<String>? sessionId,
+    Expression<String>? configJson,
+    Expression<int>? compatibilityRevision,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sessionId != null) 'session_id': sessionId,
+      if (configJson != null) 'config_json': configJson,
+      if (compatibilityRevision != null)
+        'compatibility_revision': compatibilityRevision,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SchedulingConfigsCompanion copyWith({
+    Value<String>? sessionId,
+    Value<String>? configJson,
+    Value<int>? compatibilityRevision,
+    Value<int>? rowid,
+  }) {
+    return SchedulingConfigsCompanion(
+      sessionId: sessionId ?? this.sessionId,
+      configJson: configJson ?? this.configJson,
+      compatibilityRevision:
+          compatibilityRevision ?? this.compatibilityRevision,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (configJson.present) {
+      map['config_json'] = Variable<String>(configJson.value);
+    }
+    if (compatibilityRevision.present) {
+      map['compatibility_revision'] = Variable<int>(
+        compatibilityRevision.value,
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SchedulingConfigsCompanion(')
+          ..write('sessionId: $sessionId, ')
+          ..write('configJson: $configJson, ')
+          ..write('compatibilityRevision: $compatibilityRevision, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
@@ -4128,6 +4415,8 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   late final $SessionEventsTable sessionEvents = $SessionEventsTable(this);
   late final $PlayerGameHistoryTable playerGameHistory =
       $PlayerGameHistoryTable(this);
+  late final $SchedulingConfigsTable schedulingConfigs =
+      $SchedulingConfigsTable(this);
   late final Index oneInProgressMatchPerCourt = Index(
     'one_in_progress_match_per_court',
     'CREATE UNIQUE INDEX one_in_progress_match_per_court ON matches (court_id) WHERE status = \'in_progress\'',
@@ -4157,6 +4446,7 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     appliedCommands,
     sessionEvents,
     playerGameHistory,
+    schedulingConfigs,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
   ];
@@ -4315,6 +4605,27 @@ final class $$SessionsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$SchedulingConfigsTable, List<SchedulingConfigRow>>
+  _schedulingConfigsRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.schedulingConfigs,
+        aliasName: 'sessions__id__scheduling_config__session_id',
+      );
+
+  $$SchedulingConfigsTableProcessedTableManager get schedulingConfigsRefs {
+    final manager = $$SchedulingConfigsTableTableManager(
+      $_db,
+      $_db.schedulingConfigs,
+    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _schedulingConfigsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$SessionsTableFilterComposer
@@ -4468,6 +4779,31 @@ class $$SessionsTableFilterComposer
           }) => $$SessionEventsTableFilterComposer(
             $db: $db,
             $table: $db.sessionEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> schedulingConfigsRefs(
+    Expression<bool> Function($$SchedulingConfigsTableFilterComposer f) f,
+  ) {
+    final $$SchedulingConfigsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.schedulingConfigs,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SchedulingConfigsTableFilterComposer(
+            $db: $db,
+            $table: $db.schedulingConfigs,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4686,6 +5022,32 @@ class $$SessionsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> schedulingConfigsRefs<T extends Object>(
+    Expression<T> Function($$SchedulingConfigsTableAnnotationComposer a) f,
+  ) {
+    final $$SchedulingConfigsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.schedulingConfigs,
+          getReferencedColumn: (t) => t.sessionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SchedulingConfigsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.schedulingConfigs,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$SessionsTableTableManager
@@ -4706,6 +5068,7 @@ class $$SessionsTableTableManager
             bool matchesRefs,
             bool playerSessionsRefs,
             bool sessionEventsRefs,
+            bool schedulingConfigsRefs,
           })
         > {
   $$SessionsTableTableManager(_$CourtQueueDatabase db, $SessionsTable table)
@@ -4785,6 +5148,7 @@ class $$SessionsTableTableManager
                 matchesRefs = false,
                 playerSessionsRefs = false,
                 sessionEventsRefs = false,
+                schedulingConfigsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -4793,6 +5157,7 @@ class $$SessionsTableTableManager
                     if (matchesRefs) db.matches,
                     if (playerSessionsRefs) db.playerSessions,
                     if (sessionEventsRefs) db.sessionEvents,
+                    if (schedulingConfigsRefs) db.schedulingConfigs,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -4877,6 +5242,26 @@ class $$SessionsTableTableManager
                           referencedColumn: 'session_id',
                           typedResults: items,
                         ),
+                      if (schedulingConfigsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Session,
+                          $SessionsTable,
+                          SchedulingConfigRow,
+                          $SchedulingConfigsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SessionsTableReferences
+                              ._schedulingConfigsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).schedulingConfigsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'session_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4902,6 +5287,7 @@ typedef $$SessionsTableProcessedTableManager =
         bool matchesRefs,
         bool playerSessionsRefs,
         bool sessionEventsRefs,
+        bool schedulingConfigsRefs,
       })
     >;
 typedef $$CourtsTableCreateCompanionBuilder =
@@ -8485,6 +8871,307 @@ typedef $$PlayerGameHistoryTableProcessedTableManager =
       PlayerGameHistoryData,
       PrefetchHooks Function({bool matchId, bool playerSessionId})
     >;
+typedef $$SchedulingConfigsTableCreateCompanionBuilder =
+    SchedulingConfigsCompanion Function({
+      required String sessionId,
+      required String configJson,
+      Value<int> compatibilityRevision,
+      Value<int> rowid,
+    });
+typedef $$SchedulingConfigsTableUpdateCompanionBuilder =
+    SchedulingConfigsCompanion Function({
+      Value<String> sessionId,
+      Value<String> configJson,
+      Value<int> compatibilityRevision,
+      Value<int> rowid,
+    });
+
+final class $$SchedulingConfigsTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $SchedulingConfigsTable,
+          SchedulingConfigRow
+        > {
+  $$SchedulingConfigsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
+      db.sessions.createAlias('scheduling_config__session_id__sessions__id');
+
+  $$SessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<String>('session_id')!;
+
+    final manager = $$SessionsTableTableManager(
+      $_db,
+      $_db.sessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SchedulingConfigsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $SchedulingConfigsTable> {
+  $$SchedulingConfigsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SessionsTableFilterComposer get sessionId {
+    final $$SessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SchedulingConfigsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $SchedulingConfigsTable> {
+  $$SchedulingConfigsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SessionsTableOrderingComposer get sessionId {
+    final $$SessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SchedulingConfigsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $SchedulingConfigsTable> {
+  $$SchedulingConfigsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get compatibilityRevision => $composableBuilder(
+    column: $table.compatibilityRevision,
+    builder: (column) => column,
+  );
+
+  $$SessionsTableAnnotationComposer get sessionId {
+    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SchedulingConfigsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $SchedulingConfigsTable,
+          SchedulingConfigRow,
+          $$SchedulingConfigsTableFilterComposer,
+          $$SchedulingConfigsTableOrderingComposer,
+          $$SchedulingConfigsTableAnnotationComposer,
+          $$SchedulingConfigsTableCreateCompanionBuilder,
+          $$SchedulingConfigsTableUpdateCompanionBuilder,
+          (SchedulingConfigRow, $$SchedulingConfigsTableReferences),
+          SchedulingConfigRow,
+          PrefetchHooks Function({bool sessionId})
+        > {
+  $$SchedulingConfigsTableTableManager(
+    _$CourtQueueDatabase db,
+    $SchedulingConfigsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SchedulingConfigsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SchedulingConfigsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SchedulingConfigsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> sessionId = const Value.absent(),
+                Value<String> configJson = const Value.absent(),
+                Value<int> compatibilityRevision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SchedulingConfigsCompanion(
+                sessionId: sessionId,
+                configJson: configJson,
+                compatibilityRevision: compatibilityRevision,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sessionId,
+                required String configJson,
+                Value<int> compatibilityRevision = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SchedulingConfigsCompanion.insert(
+                sessionId: sessionId,
+                configJson: configJson,
+                compatibilityRevision: compatibilityRevision,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SchedulingConfigsTable, SchedulingConfigRow>(
+                    table,
+                  ),
+                  $$SchedulingConfigsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({sessionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (sessionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.sessionId,
+                                referencedTable:
+                                    $$SchedulingConfigsTableReferences
+                                        ._sessionIdTable(db),
+                                referencedColumn:
+                                    $$SchedulingConfigsTableReferences
+                                        ._sessionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SchedulingConfigsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $SchedulingConfigsTable,
+      SchedulingConfigRow,
+      $$SchedulingConfigsTableFilterComposer,
+      $$SchedulingConfigsTableOrderingComposer,
+      $$SchedulingConfigsTableAnnotationComposer,
+      $$SchedulingConfigsTableCreateCompanionBuilder,
+      $$SchedulingConfigsTableUpdateCompanionBuilder,
+      (SchedulingConfigRow, $$SchedulingConfigsTableReferences),
+      SchedulingConfigRow,
+      PrefetchHooks Function({bool sessionId})
+    >;
 
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
@@ -8509,4 +9196,6 @@ class $CourtQueueDatabaseManager {
       $$SessionEventsTableTableManager(_db, _db.sessionEvents);
   $$PlayerGameHistoryTableTableManager get playerGameHistory =>
       $$PlayerGameHistoryTableTableManager(_db, _db.playerGameHistory);
+  $$SchedulingConfigsTableTableManager get schedulingConfigs =>
+      $$SchedulingConfigsTableTableManager(_db, _db.schedulingConfigs);
 }

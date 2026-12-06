@@ -4,10 +4,11 @@ final _seedMatrix = CompatibilityMatrix.seed();
 
 typedef ManualMatchPlayer = ({String membershipId, SkillLevel skill});
 
-/// The individual skills and membership IDs in each approved team.
+/// The teams and persisted compatibility revision the organizer reviewed.
 typedef ManualMatchApproval = ({
   (ManualMatchPlayer, ManualMatchPlayer) teamA,
   (ManualMatchPlayer, ManualMatchPlayer) teamB,
+  int compatibilityRevision,
 });
 
 class StaleManualMatchApproval extends StateError {

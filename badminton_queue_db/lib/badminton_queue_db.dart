@@ -1,15 +1,18 @@
 import 'package:badminton_queue/badminton_queue.dart'
-    show MatchOrigin, MatchStatus;
+    show MatchOrigin, MatchStatus, SchedulingConfig;
 import 'package:drift/drift.dart';
 
+import 'src/scheduling_config_json.dart';
 import 'src/session_types.dart';
 
 export 'package:badminton_queue/badminton_queue.dart'
     show
         CompatibilityMatrix,
+        FairnessWeights,
         MatchOrigin,
         MatchStatus,
         MatchValidation,
+        SchedulingConfig,
         SessionState,
         SkillLevel;
 
@@ -70,6 +73,20 @@ class Sessions extends Table {
     'CHECK (actual_end_at IS NULL OR '
         '(actual_start_at IS NOT NULL AND actual_end_at >= actual_start_at))',
   ];
+}
+
+@DataClassName('SchedulingConfigRow')
+class SchedulingConfigs extends Table {
+  @override
+  String get tableName => 'scheduling_config';
+
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  TextColumn get configJson => text()();
+  IntColumn get compatibilityRevision =>
+      integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sessionId};
 }
 
 class PlayerSessions extends Table {
@@ -220,16 +237,22 @@ class PlayerGameHistory extends Table {
     Matches,
     MatchPlayers,
     PlayerGameHistory,
+    SchedulingConfigs,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) async {
+      await migrator.createAll();
+      await _createSchedulingConfigSeedTrigger();
+      await _createCompatibilityRevisionTrigger();
+    },
     onUpgrade: (migrator, from, to) => transaction(() async {
       if (from < 2) await migrator.createTable(playerProfileCommands);
       if (from < 3) {
@@ -293,12 +316,60 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         }
         await migrator.createTable(playerGameHistory);
       }
+      if (from < 8) {
+        await migrator.createTable(schedulingConfigs);
+        await customStatement(
+          'INSERT INTO scheduling_config (session_id, config_json) '
+          'SELECT id, ? FROM sessions',
+          [_seedSchedulingConfigJson],
+        );
+        await _createSchedulingConfigSeedTrigger();
+      }
+      if (from == 8) {
+        await migrator.addColumn(
+          schedulingConfigs,
+          schedulingConfigs.compatibilityRevision,
+        );
+      }
+      if (from < 9) await _createCompatibilityRevisionTrigger();
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
     },
   );
+
+  static final _seedSchedulingConfigJson = encodeSchedulingConfig(
+    SchedulingConfig.seed(),
+  );
+
+  Future<void> _createSchedulingConfigSeedTrigger() {
+    final seed = _seedSchedulingConfigJson.replaceAll("'", "''");
+    return customStatement('''
+      CREATE TRIGGER seed_session_scheduling_config
+      AFTER INSERT ON sessions
+      BEGIN
+        INSERT INTO scheduling_config (session_id, config_json)
+        VALUES (NEW.id, '$seed');
+      END
+    ''');
+  }
+
+  // A restored matrix is a new revision even if watchers missed the change.
+  Future<void> _createCompatibilityRevisionTrigger() => customStatement(r'''
+    CREATE TRIGGER revise_session_compatibility
+    AFTER UPDATE OF config_json ON scheduling_config
+    WHEN (CASE WHEN json_valid(OLD.config_json)
+               THEN json_extract(OLD.config_json, '$.matrix') END)
+         IS NOT
+         (CASE WHEN json_valid(NEW.config_json)
+               THEN json_extract(NEW.config_json, '$.matrix') END)
+    BEGIN
+      UPDATE scheduling_config
+      SET compatibility_revision = OLD.compatibility_revision + 1
+      WHERE session_id = NEW.session_id;
+    END
+  ''');
 
   Future<void> _protectLegacySessionTiming(String name, String operation) =>
       customStatement('''

@@ -3,6 +3,12 @@ import 'package:drift/drift.dart';
 
 import '../badminton_queue_db.dart' hide SessionState;
 import 'applied_commands.dart';
+import 'scheduling_config_json.dart';
+
+typedef SchedulingConfigSnapshot = ({
+  SchedulingConfig config,
+  int compatibilityRevision,
+});
 
 class SessionRepository {
   const SessionRepository(this._db);
@@ -20,6 +26,51 @@ class SessionRepository {
 
   Stream<Session?> watchSession(String sessionId) =>
       _session(sessionId).watchSingleOrNull();
+
+  /// Returns null for missing or soft-deleted sessions.
+  /// Missing or malformed config for an existing session fails the read.
+  Future<SchedulingConfig?> getSchedulingConfig(String sessionId) async =>
+      (await getSchedulingConfigSnapshot(sessionId))?.config;
+
+  Stream<SchedulingConfig?> watchSchedulingConfig(String sessionId) =>
+      watchSchedulingConfigSnapshot(
+        sessionId,
+      ).map((snapshot) => snapshot?.config);
+
+  Future<SchedulingConfigSnapshot?> getSchedulingConfigSnapshot(
+    String sessionId,
+  ) async => _readSchedulingConfig(
+    await _schedulingConfig(sessionId).getSingleOrNull(),
+  );
+
+  Stream<SchedulingConfigSnapshot?> watchSchedulingConfigSnapshot(
+    String sessionId,
+  ) => _schedulingConfig(
+    sessionId,
+  ).watchSingleOrNull().map(_readSchedulingConfig);
+
+  JoinedSelectStatement<HasResultSet, dynamic> _schedulingConfig(
+    String sessionId,
+  ) {
+    final sessions = _db.sessions;
+    final configs = _db.schedulingConfigs;
+    return _session(
+      sessionId,
+    ).join([leftOuterJoin(configs, configs.sessionId.equalsExp(sessions.id))]);
+  }
+
+  SchedulingConfigSnapshot? _readSchedulingConfig(TypedResult? result) {
+    if (result == null) return null;
+    final session = result.readTable(_db.sessions);
+    final config = result.readTableOrNull(_db.schedulingConfigs);
+    if (config == null) {
+      throw StateError('Missing scheduling config for session ${session.id}');
+    }
+    return (
+      config: decodeSchedulingConfig(config.configJson),
+      compatibilityRevision: config.compatibilityRevision,
+    );
+  }
 
   /// Watches persisted roster, courts, matches and game history for a session.
   /// Missing and soft-deleted sessions emit null.
@@ -502,7 +553,6 @@ class SessionRepository {
     required List<String> teamA,
     required List<String> teamB,
     required DateTime now,
-    CompatibilityMatrix? matrix,
     ManualMatchApproval? approval,
   }) {
     final assignments = {
@@ -552,14 +602,16 @@ class SessionRepository {
         ManualMatchPlayer player(String id) =>
             (membershipId: id, skill: skills[id]!);
         final ids = assignments.keys.toList();
+        final snapshot = (await getSchedulingConfigSnapshot(sessionId))!;
         final current = (
           teamA: (player(ids[0]), player(ids[1])),
           teamB: (player(ids[2]), player(ids[3])),
+          compatibilityRevision: snapshot.compatibilityRevision,
         );
         final validation = validateManualMatch(
           [current.teamA.$1.skill, current.teamA.$2.skill],
           [current.teamB.$1.skill, current.teamB.$2.skill],
-          matrix: matrix,
+          matrix: snapshot.config.matrix,
         );
         if (approval != null && approval != current) {
           throw StaleManualMatchApproval();

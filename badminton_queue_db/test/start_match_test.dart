@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:badminton_queue/badminton_queue.dart'
-    show CompatibilityMatrix, MatchupRule, PlayerStatus, Verdict;
+    show MatchupRule, PlayerStatus, Verdict;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:badminton_queue_db/src/scheduling_config_json.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -130,16 +131,18 @@ void main() {
     await db.select(db.appliedCommands).get(),
   ];
 
-  ManualMatchApproval approvalFor(int first, int second) => (
-    teamA: (
-      (membershipId: 'member-0', skill: SkillLevel.fromScore(first)),
-      (membershipId: 'member-1', skill: SkillLevel.fromScore(second)),
-    ),
-    teamB: (
-      (membershipId: 'member-2', skill: SkillLevel.fromScore(2)),
-      (membershipId: 'member-3', skill: SkillLevel.fromScore(2)),
-    ),
-  );
+  ManualMatchApproval approvalFor(int first, int second, {int revision = 0}) =>
+      (
+        compatibilityRevision: revision,
+        teamA: (
+          (membershipId: 'member-0', skill: SkillLevel.fromScore(first)),
+          (membershipId: 'member-1', skill: SkillLevel.fromScore(second)),
+        ),
+        teamB: (
+          (membershipId: 'member-2', skill: SkillLevel.fromScore(2)),
+          (membershipId: 'member-3', skill: SkillLevel.fromScore(2)),
+        ),
+      );
 
   Future<void> confirm({
     String cmdId = 'confirm',
@@ -149,7 +152,6 @@ void main() {
     List<String> teamA = const ['member-0', 'member-1'],
     List<String> teamB = const ['member-2', 'member-3'],
     ManualMatchApproval? approval,
-    CompatibilityMatrix? matrix,
   }) => repository.confirmManualMatch(
     cmdId: cmdId,
     sessionId: sessionId,
@@ -158,7 +160,6 @@ void main() {
     teamA: teamA,
     teamB: teamB,
     approval: approval,
-    matrix: matrix,
     now: now,
   );
 
@@ -238,15 +239,82 @@ void main() {
       },
     );
 
-    test('honors a supplied compatibility matrix', () async {
+    test('honors the persisted compatibility matrix', () async {
       const matrix = CompatibilityMatrix(
         allowedTeamTypes: {'2-2'},
         rules: [MatchupRule('2-2', '2-2', Verdict.needsApproval)],
       );
+      final config = SchedulingConfig(matrix: matrix);
+      await (db.update(
+        db.schedulingConfigs,
+      )..where((row) => row.sessionId.equals('session'))).write(
+        SchedulingConfigsCompanion(
+          configJson: Value(encodeSchedulingConfig(config)),
+        ),
+      );
       final before = await snapshot();
-      await expectLater(confirm(matrix: matrix), throwsStateError);
+      await expectLater(confirm(), throwsStateError);
       expect(await snapshot(), before);
-      await confirm(matrix: matrix, approval: approvalFor(2, 2));
+      final revision = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!.compatibilityRevision;
+      await confirm(approval: approvalFor(2, 2, revision: revision));
+    });
+
+    test('rejects an approved lineup when persisted rules forbid it', () async {
+      final config = db.update(db.schedulingConfigs)
+        ..where((row) => row.sessionId.equals('session'));
+      Future<void> setVerdict(Verdict verdict) => config.write(
+        SchedulingConfigsCompanion(
+          configJson: Value(
+            encodeSchedulingConfig(
+              SchedulingConfig(
+                matrix: CompatibilityMatrix(
+                  allowedTeamTypes: const {'2-2'},
+                  rules: [MatchupRule('2-2', '2-2', verdict)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await setVerdict(Verdict.needsApproval);
+      final reviewed = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!;
+      final approval = approvalFor(
+        2,
+        2,
+        revision: reviewed.compatibilityRevision,
+      );
+      await setVerdict(Verdict.forbidden);
+      final before = await snapshot();
+      await expectLater(confirm(approval: approval), throwsStateError);
+      expect(await snapshot(), before);
+
+      await config.write(
+        const SchedulingConfigsCompanion(configJson: Value('{')),
+      );
+      await expectLater(confirm(approval: approval), throwsFormatException);
+      expect(await snapshot(), before);
+
+      await setVerdict(Verdict.needsApproval);
+      await expectLater(
+        confirm(approval: approval),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      expect(await snapshot(), before);
+      final restored = (await repository.getSchedulingConfigSnapshot(
+        'session',
+      ))!;
+      await confirm(
+        approval: approvalFor(2, 2, revision: restored.compatibilityRevision),
+      );
+      expect(
+        (await db.select(db.matches).getSingle()).status,
+        MatchStatus.confirmed,
+      );
     });
 
     test(
@@ -297,6 +365,7 @@ void main() {
         teamA: teamA,
         teamB: teamB,
         approval: (
+          compatibilityRevision: approved.compatibilityRevision,
           teamA: (approved.teamA.$1, approved.teamB.$1),
           teamB: (approved.teamA.$2, approved.teamB.$2),
         ),
