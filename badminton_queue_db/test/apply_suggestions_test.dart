@@ -129,6 +129,144 @@ void main() {
   Future<int> version() async =>
       (await repository.watchSession('session').first)!.version;
 
+  ManualMatchApproval review({int revision = 0, bool changedTeams = false}) {
+    ManualMatchPlayer player(int index) =>
+        (membershipId: 'm$index', skill: SkillLevel.lowIntermediate);
+    return (
+      teamA: (player(0), player(changedTeams ? 2 : 1)),
+      teamB: (player(changedTeams ? 1 : 2), player(3)),
+      compatibilityRevision: revision,
+    );
+  }
+
+  Future<void> confirm(
+    String id, {
+    String court = 'court',
+    ManualMatchApproval? lineup,
+    bool approved = false,
+  }) => repository.confirmSuggestion(
+    cmdId: 'confirm-$id',
+    sessionId: 'session',
+    matchId: id,
+    courtId: court,
+    reviewedLineup: lineup ?? review(),
+    approved: approved,
+    now: now,
+  );
+
+  test(
+    'confirmation rejects stale teams and rules and requires approval',
+    () async {
+      await apply(SchedulePlan(upserts: [proposal()]));
+      final original = await db.select(db.matches).getSingle();
+      final assignments = await db.select(db.matchPlayers).get();
+      final config = await (db.select(
+        db.schedulingConfigs,
+      )..where((row) => row.sessionId.equals('session'))).getSingle();
+      final json = jsonDecode(config.configJson) as Map<String, dynamic>;
+      final matrix = json['matrix'] as Map<String, dynamic>;
+      final rule = (matrix['rules'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .singleWhere(
+            (rule) => rule['teamA'] == '2-2' && rule['teamB'] == '2-2',
+          );
+      rule['verdict'] = 'needsApproval';
+      await (db.update(
+        db.schedulingConfigs,
+      )..where((row) => row.sessionId.equals('session'))).write(
+        SchedulingConfigsCompanion(configJson: Value(jsonEncode(json))),
+      );
+      final stale = throwsA(isA<StaleManualMatchApproval>());
+      await expectLater(confirm(original.id, approved: true), stale);
+      await expectLater(
+        confirm(
+          original.id,
+          approved: true,
+          lineup: review(revision: 1, changedTeams: true),
+        ),
+        stale,
+      );
+      await expectLater(
+        confirm(original.id, lineup: review(revision: 1)),
+        throwsStateError,
+      );
+      expect(await db.select(db.matches).getSingle(), original);
+      expect(await db.select(db.matchPlayers).get(), assignments);
+      expect(await version(), 2);
+
+      await confirm(original.id, approved: true, lineup: review(revision: 1));
+      await confirm(original.id);
+      final confirmed = await db.select(db.matches).getSingle();
+      expect(confirmed.id, original.id);
+      expect(confirmed.status, MatchStatus.confirmed);
+      expect(confirmed.origin, MatchOrigin.confirmed);
+      expect(confirmed.actualStartAt, isNull);
+      expect(
+        (await db.select(db.matchPlayers).get()).map((row) => row.isLocked),
+        everyElement(isTrue),
+      );
+      expect(await version(), 3);
+    },
+  );
+
+  test(
+    'concurrent confirmations cannot both lock an overlapping lineup',
+    () async {
+      await apply(SchedulePlan(upserts: [proposal()]));
+      final first = await db.select(db.matches).getSingle();
+      // Simulate independently persisted overlapping suggestions.
+      await db
+          .into(db.matches)
+          .insert(
+            MatchesCompanion.insert(
+              id: 'rival',
+              sessionId: 'session',
+              courtId: const Value('second'),
+              status: MatchStatus.suggested,
+              origin: MatchOrigin.auto,
+              expectedDurationSec: 900,
+            ),
+          );
+      for (final row in await db.select(db.matchPlayers).get()) {
+        await db
+            .into(db.matchPlayers)
+            .insert(
+              MatchPlayersCompanion.insert(
+                matchId: 'rival',
+                playerSessionId: row.playerSessionId,
+                team: row.team,
+              ),
+            );
+      }
+      final outcomes = await Future.wait([
+        for (final command in [
+          confirm(first.id),
+          confirm('rival', court: 'second'),
+        ])
+          command.then<Object?>((_) => null, onError: (Object error) => error),
+      ]);
+      expect(outcomes.whereType<SqliteException>(), hasLength(1));
+      final matches = await db.select(db.matches).get();
+      final winner = matches.singleWhere(
+        (match) => match.status == MatchStatus.confirmed,
+      );
+      final loser = matches.singleWhere(
+        (match) => match.status == MatchStatus.suggested,
+      );
+      final locks = await db.select(db.matchPlayers).get();
+      expect(
+        locks.where((row) => row.isLocked).map((row) => row.matchId),
+        everyElement(winner.id),
+      );
+      expect(locks.where((row) => row.isLocked), hasLength(4));
+      expect(
+        (await db.select(db.sessionEvents).get()).map((row) => row.cmdId),
+        isNot(contains('confirm-${loser.id}')),
+      );
+      expect(await version(), 3);
+    },
+  );
+
   Future<void> expectRejected(
     SchedulePlan plan, {
     String court = 'court',

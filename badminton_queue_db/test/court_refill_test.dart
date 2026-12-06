@@ -142,7 +142,7 @@ void main() {
     now: now,
   );
 
-  Future<void> refill(String id) => repository.refillFreedCourt(
+  Future<String?> refill(String id) => repository.refillFreedCourt(
     sessionId: 'session',
     completionCmdId: 'complete-$id',
     now: now,
@@ -305,7 +305,12 @@ void main() {
           );
         }
         await complete('live');
-        await refill('live');
+        final explanation = await refill('live');
+        expect(explanation, startsWith('Court 2: '));
+        expect(
+          explanation,
+          contains(insufficient ? 'Only 3 available' : 'No skill-compatible'),
+        );
         expect((await state()).matches.single.status, MatchStatus.completed);
       },
     );

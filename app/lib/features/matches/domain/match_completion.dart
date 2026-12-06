@@ -11,21 +11,15 @@ final matchCompletionProvider = NotifierProvider<MatchCompletion, Set<String>>(
   MatchCompletion.new,
 );
 
-enum MatchCompletionResult { alreadyPending, completed, refillFailed }
-
 class MatchCompletion extends Notifier<Set<String>> {
   static const _uuid = Uuid();
 
   @override
   Set<String> build() => const {};
 
-  Future<MatchCompletionResult> complete(
-    String sessionId,
-    String matchId,
-  ) async {
+  Future<String?> complete(String sessionId, String matchId) async {
     final writes = ref.read(matchWriteProvider.notifier);
-    if (!writes.tryAcquire(matchId))
-      return MatchCompletionResult.alreadyPending;
+    if (!writes.tryAcquire(matchId)) return null;
     state = {...state, matchId};
     try {
       final clock = ref.read(liveMatchClockProvider);
@@ -39,15 +33,14 @@ class MatchCompletion extends Notifier<Set<String>> {
         now: now,
       );
       try {
-        await repository.refillFreedCourt(
+        return await repository.refillFreedCourt(
           sessionId: sessionId,
           completionCmdId: cmdId,
           now: now,
         );
       } catch (_) {
-        return MatchCompletionResult.refillFailed;
+        return 'Match completed. Could not refill the court.';
       }
-      return MatchCompletionResult.completed;
     } finally {
       if (ref.mounted) {
         state = {...state}..remove(matchId);

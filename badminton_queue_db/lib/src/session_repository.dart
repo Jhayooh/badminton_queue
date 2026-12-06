@@ -25,7 +25,8 @@ class SessionRepository {
 
   /// Refills the court recorded by a committed completion. A successful
   /// refill, including an empty plan, is idempotent for that completion.
-  Future<void> refillFreedCourt({
+  /// Returns the scheduler's explanation when the court has no suggestion.
+  Future<String?> refillFreedCourt({
     required String sessionId,
     required String completionCmdId,
     required DateTime now,
@@ -71,7 +72,7 @@ class SessionRepository {
           config: (await getSchedulingConfig(sessionId))!,
         );
       });
-      if (snapshot == null) return;
+      if (snapshot == null) return null;
 
       final state = snapshot.state;
       final courtId = snapshot.court.id;
@@ -97,7 +98,17 @@ class SessionRepository {
           plan: plan,
           now: now,
         );
-        return;
+        if (plan.upserts.isEmpty &&
+            plan.explanations.isNotEmpty &&
+            !state.matches.any(
+              (match) =>
+                  match.courtId == courtId &&
+                  match.isAutoSuggestion &&
+                  !plan.removals.contains(match.id),
+            )) {
+          return 'Court ${snapshot.court.number}: ${plan.explanations.join(' ')}';
+        }
+        return null;
       } on StaleSuggestionPlan {
         if (attempt == 1) rethrow;
       }
@@ -822,42 +833,10 @@ class SessionRepository {
         }
         await _requireOperationalCourt(sessionId, courtId, matchId);
 
-        final members = _db.playerSessions;
-        final players = _db.players;
-        final roster =
-            await (_db.select(members).join([
-                  innerJoin(players, players.id.equalsExp(members.playerId)),
-                ])..where(
-                  members.sessionId.equals(sessionId) &
-                      members.id.isIn(assignments.keys) &
-                      members.removedAt.isNull(),
-                ))
-                .get();
-        if (roster.length != 4 ||
-            roster.any((row) => !row.readTable(members).status.isWaiting)) {
-          throw StateError(
-            'Match $matchId requires four present or waiting players',
-          );
-        }
-        final skills = {
-          for (final row in roster)
-            row.readTable(members).id: SkillLevel.fromScore(
-              row.readTable(players).skillLevel,
-            ),
-        };
-        ManualMatchPlayer player(String id) =>
-            (membershipId: id, skill: skills[id]!);
-        final ids = assignments.keys.toList();
-        final snapshot = (await getSchedulingConfigSnapshot(sessionId))!;
-        final current = (
-          teamA: (player(ids[0]), player(ids[1])),
-          teamB: (player(ids[2]), player(ids[3])),
-          compatibilityRevision: snapshot.compatibilityRevision,
-        );
-        final validation = validateManualMatch(
-          [current.teamA.$1.skill, current.teamA.$2.skill],
-          [current.teamB.$1.skill, current.teamB.$2.skill],
-          matrix: snapshot.config.matrix,
+        final (current, validation) = await _validateConfirmationLineup(
+          sessionId,
+          matchId,
+          assignments.keys.toList(),
         );
         if (approval != null && approval != current) {
           throw StaleManualMatchApproval();
@@ -893,6 +872,125 @@ class SessionRepository {
         });
       },
       eventMatchId: matchId,
+    );
+  }
+
+  /// Confirms a stored suggestion and locks its existing assignments.
+  Future<void> confirmSuggestion({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required String courtId,
+    required ManualMatchApproval reviewedLineup,
+    required bool approved,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.confirmSuggestion,
+    now,
+    () async {
+      if (!now.isUtc) {
+        throw ArgumentError.value(now, 'now', 'Must be UTC');
+      }
+      final matches = _db.matches;
+      final filter =
+          matches.id.equals(matchId) & matches.sessionId.equals(sessionId);
+      final match = await (_db.select(
+        matches,
+      )..where((_) => filter)).getSingleOrNull();
+      if (match == null ||
+          match.status != MatchStatus.suggested ||
+          match.origin != MatchOrigin.auto ||
+          match.courtId != courtId) {
+        throw StateError(
+          'The reviewed court suggestion is no longer available',
+        );
+      }
+      await _requireOperationalCourt(sessionId, courtId, matchId);
+
+      final assignments = _db.matchPlayers;
+      final roster =
+          await (_db.select(assignments)
+                ..where((row) => row.matchId.equals(matchId))
+                ..orderBy([(row) => OrderingTerm.asc(row.playerSessionId)]))
+              .get();
+      final teamA = roster.where((row) => row.team == MatchTeam.a);
+      final teamB = roster.where((row) => row.team == MatchTeam.b);
+      if (teamA.length != 2 ||
+          teamB.length != 2 ||
+          roster.any((row) => row.isLocked)) {
+        throw StateError('The suggestion requires two unlocked teams of two');
+      }
+      final (current, validation) = await _validateConfirmationLineup(
+        sessionId,
+        matchId,
+        [
+          for (final row in [...teamA, ...teamB]) row.playerSessionId,
+        ],
+      );
+      if (current != reviewedLineup) throw StaleManualMatchApproval();
+      if (validation.isForbidden || (validation.needsApproval && !approved)) {
+        throw StateError(validation.reason);
+      }
+
+      await (_db.update(matches)..where((_) => filter)).write(
+        const MatchesCompanion(
+          status: Value(MatchStatus.confirmed),
+          origin: Value(MatchOrigin.confirmed),
+        ),
+      );
+      // The partial unique index rejects a player locked by another match.
+      await (_db.update(assignments)
+            ..where((row) => row.matchId.equals(matchId)))
+          .write(const MatchPlayersCompanion(isLocked: Value(true)));
+    },
+    eventMatchId: matchId,
+  );
+
+  Future<(ManualMatchApproval, MatchValidation)> _validateConfirmationLineup(
+    String sessionId,
+    String matchId,
+    List<String> ids,
+  ) async {
+    final members = _db.playerSessions;
+    final players = _db.players;
+    final roster =
+        await (_db.select(members).join([
+              innerJoin(players, players.id.equalsExp(members.playerId)),
+            ])..where(
+              members.sessionId.equals(sessionId) &
+                  members.id.isIn(ids) &
+                  members.removedAt.isNull(),
+            ))
+            .get();
+    if (roster.length != 4 ||
+        roster.any((row) => !row.readTable(members).status.isWaiting)) {
+      throw StateError(
+        'Match $matchId requires four present or waiting players',
+      );
+    }
+    final skills = {
+      for (final row in roster)
+        row.readTable(members).id: SkillLevel.fromScore(
+          row.readTable(players).skillLevel,
+        ),
+    };
+    ManualMatchPlayer player(String id) =>
+        (membershipId: id, skill: skills[id]!);
+    final snapshot = (await getSchedulingConfigSnapshot(sessionId))!;
+    final current = (
+      teamA: (player(ids[0]), player(ids[1])),
+      teamB: (player(ids[2]), player(ids[3])),
+      compatibilityRevision: snapshot.compatibilityRevision,
+    );
+    return (
+      current,
+      validateManualMatch(
+        [current.teamA.$1.skill, current.teamA.$2.skill],
+        [current.teamB.$1.skill, current.teamB.$2.skill],
+        matrix: snapshot.config.matrix,
+      ),
     );
   }
 
@@ -1326,7 +1424,8 @@ class SessionRepository {
         throw StateError('Session $sessionId has ended');
       }
       if ((kind == SessionCommandKind.startMatch ||
-              kind == SessionCommandKind.confirmManualMatch) &&
+              kind == SessionCommandKind.confirmManualMatch ||
+              kind == SessionCommandKind.confirmSuggestion) &&
           session.status != SessionStatus.active) {
         throw StateError('Session $sessionId is not active');
       }
