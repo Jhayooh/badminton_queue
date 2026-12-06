@@ -659,6 +659,18 @@ void main() {
       expect(finished.matches[1].pausedAt, isNull);
       expect(finished.matches[1].pausedTotalMs, 6234);
       expect(finished.matches[1].playerIds, confirmed.playerIds);
+      final player = finished.players.first;
+      expect(player.completedGames, 1);
+      expect(player.playMinutes, 1);
+      expect(player.consecutiveGames, 1);
+      expect(player.teammateCounts, {'member-1': 1});
+      expect(player.opponentCounts, {'member-2': 1, 'member-3': 1});
+      expect(player.waitingSince, pause.add(const Duration(seconds: 5)));
+      final sharedProfile =
+          (await repository.watchSessionState('other').first)!.players.single;
+      expect(sharedProfile.completedGames, 0);
+      expect(sharedProfile.teammateCounts, isEmpty);
+      expect(sharedProfile.opponentCounts, isEmpty);
       expect(
         finished.players.take(4).map((player) => player.status),
         everyElement(PlayerStatus.waiting),
@@ -670,6 +682,66 @@ void main() {
       );
       expect(await changes.moveNext(), isTrue);
       expect(changes.current, isNull);
+    },
+  );
+
+  test(
+    'snapshot orders recorded completions by end time and match ID',
+    () async {
+      Future<void> seedCompleted(String id, int endSecond) async {
+        await seedMatch(id, status: MatchStatus.completed);
+        await (db.update(db.matches)..where((row) => row.id.equals(id))).write(
+          MatchesCompanion(
+            actualStartAt: Value(now.millisecondsSinceEpoch),
+            actualEndAt: Value(
+              now.add(Duration(seconds: endSecond)).millisecondsSinceEpoch,
+            ),
+            playedDurationMs: const Value(35000),
+          ),
+        );
+      }
+
+      await seedCompleted('a-latest', 180);
+      await seedCompleted('b-latest', 180);
+      await seedCompleted('z-earliest', 60);
+      await seedCompleted('legacy', 240);
+
+      final changes = StreamIterator(repository.watchSessionState('session'));
+      addTearDown(changes.cancel);
+      expect(await changes.moveNext(), isTrue);
+      for (final player in changes.current!.players) {
+        expect(player.completedGames, 0);
+        expect(player.playMinutes, 0);
+        expect(player.consecutiveGames, 0);
+        expect(player.teammateCounts, isEmpty);
+        expect(player.opponentCounts, isEmpty);
+      }
+
+      await db.batch((batch) {
+        batch.insertAll(db.playerGameHistory, [
+          for (final (match, players) in [
+            ('b-latest', [0, 4, 2, 3]),
+            ('z-earliest', [1, 4, 2, 3]),
+            ('a-latest', [0, 1, 2, 3]),
+          ])
+            for (final (index, player) in players.indexed)
+              PlayerGameHistoryCompanion.insert(
+                matchId: match,
+                playerSessionId: 'member-$player',
+                team: index < 2 ? MatchTeam.a : MatchTeam.b,
+              ),
+        ]);
+      });
+      expect(await changes.moveNext(), isTrue);
+      final players = changes.current!.players;
+      expect(players[0].completedGames, 2);
+      expect(players[0].playMinutes, 1);
+      expect(players[0].consecutiveGames, 2);
+      expect(players[0].teammateCounts, {'member-1': 1, 'member-4': 1});
+      expect(players[0].opponentCounts, {'member-2': 2, 'member-3': 2});
+      expect(players[1].consecutiveGames, 0);
+      expect(players[2].consecutiveGames, 3);
+      expect(players[4].consecutiveGames, 1);
     },
   );
 

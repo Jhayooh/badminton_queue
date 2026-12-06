@@ -21,7 +21,7 @@ class SessionRepository {
   Stream<Session?> watchSession(String sessionId) =>
       _session(sessionId).watchSingleOrNull();
 
-  /// Watches persisted roster, courts and matches for a single session.
+  /// Watches persisted roster, courts, matches and game history for a session.
   /// Missing and soft-deleted sessions emit null.
   Stream<SessionState?> watchSessionState(String sessionId) {
     // Drift invalidates the stream on committed writes to any source table.
@@ -38,6 +38,7 @@ class SessionRepository {
             _db.courts,
             _db.matches,
             _db.matchPlayers,
+            _db.playerGameHistory,
           },
         )
         .watch()
@@ -67,11 +68,12 @@ class SessionRepository {
                 (row) => OrderingTerm.asc(row.id),
               ]))
             .get();
+    final history = await _readGameHistory(sessionId);
     return SessionState(
       players: List.unmodifiable([
         for (final row in rows)
           if (row.readTableOrNull(members) case final member?)
-            _mapPlayer(member, row.readTable(players)),
+            _mapPlayer(member, row.readTable(players), history[member.id]),
       ]),
       courts: List.unmodifiable([
         for (final court in courts)
@@ -137,7 +139,74 @@ class SessionRepository {
     ]);
   }
 
-  PlayerInfo _mapPlayer(PlayerSession member, Player player) => PlayerInfo(
+  Future<Map<String, _PlayerHistory>> _readGameHistory(String sessionId) async {
+    final matches = _db.matches;
+    final history = _db.playerGameHistory;
+    final members = _db.playerSessions;
+    final query =
+        _db.select(history).join([
+            innerJoin(matches, matches.id.equalsExp(history.matchId)),
+            innerJoin(members, members.id.equalsExp(history.playerSessionId)),
+          ])
+          ..where(
+            matches.sessionId.equals(sessionId) &
+                members.sessionId.equals(sessionId) &
+                matches.status.equalsValue(MatchStatus.completed),
+          )
+          ..orderBy([
+            OrderingTerm.asc(matches.actualEndAt),
+            OrderingTerm.asc(matches.id),
+            OrderingTerm.asc(history.playerSessionId),
+          ]);
+
+    // A streak is participation in the latest consecutive recorded completions.
+    // Legacy completed matches with no history have no recorded participants.
+    final games = <MatchRow, List<PlayerGameHistoryData>>{};
+    for (final row in await query.get()) {
+      games
+          .putIfAbsent(row.readTable(matches), () => [])
+          .add(row.readTable(history));
+    }
+
+    final totals = <String, _PlayerHistory>{};
+    var gameIndex = 0;
+    for (final MapEntry(key: match, value: participants) in games.entries) {
+      for (final player in participants) {
+        final stats = totals.putIfAbsent(
+          player.playerSessionId,
+          _PlayerHistory.new,
+        );
+        stats.completedGames++;
+        stats.playedMs += match.playedDurationMs ?? 0;
+        stats.consecutiveGames = stats.lastGameIndex == gameIndex - 1
+            ? stats.consecutiveGames + 1
+            : 1;
+        stats.lastGameIndex = gameIndex;
+        for (final peer in participants) {
+          if (peer.playerSessionId == player.playerSessionId) continue;
+          final counts = peer.team == player.team
+              ? stats.teammateCounts
+              : stats.opponentCounts;
+          counts.update(
+            peer.playerSessionId,
+            (count) => count + 1,
+            ifAbsent: () => 1,
+          );
+        }
+      }
+      gameIndex++;
+    }
+    for (final stats in totals.values) {
+      if (stats.lastGameIndex != gameIndex - 1) stats.consecutiveGames = 0;
+    }
+    return totals;
+  }
+
+  PlayerInfo _mapPlayer(
+    PlayerSession member,
+    Player player,
+    _PlayerHistory? history,
+  ) => PlayerInfo(
     id: member.id,
     name: player.name,
     skill: SkillLevel.fromScore(player.skillLevel),
@@ -151,6 +220,15 @@ class SessionRepository {
     },
     waitingSince: _utcTime(member.waitingSince),
     expectedDeparture: _utcTime(member.expectedDepartureAt),
+    completedGames: history?.completedGames ?? 0,
+    consecutiveGames: history?.consecutiveGames ?? 0,
+    playMinutes: Duration(milliseconds: history?.playedMs ?? 0).inMinutes,
+    teammateCounts: history == null
+        ? const {}
+        : Map.unmodifiable(history.teammateCounts),
+    opponentCounts: history == null
+        ? const {}
+        : Map.unmodifiable(history.opponentCounts),
   );
 
   DateTime? _utcTime(int? milliseconds) => milliseconds == null
@@ -908,4 +986,13 @@ class SessionRepository {
     expectedArrivalAt: Value(arrival?.millisecondsSinceEpoch),
     expectedDepartureAt: Value(departure?.millisecondsSinceEpoch),
   );
+}
+
+class _PlayerHistory {
+  int completedGames = 0;
+  int consecutiveGames = 0;
+  int playedMs = 0;
+  int? lastGameIndex;
+  final teammateCounts = <String, int>{};
+  final opponentCounts = <String, int>{};
 }
