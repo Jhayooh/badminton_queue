@@ -543,10 +543,33 @@ void main() {
         expect(await db.select(db.matchPlayers).get(), assignments);
         expect(await db.select(db.playerSessions).get(), players);
 
+        final pausedMatch = await persisted(firstId);
+        await db.customStatement('''
+          CREATE TRIGGER reject_resume BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'resumeMatch'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        ''');
+        await tester.tap(onCourt('Resume match'));
+        await awaitText('Could not resume match. Try again.');
+        expect(onCourt('Paused'), findsOneWidget);
+        expect(onCourt('00:45 elapsed'), findsOneWidget);
+        expect(await persisted(firstId), pausedMatch);
+        expect(
+          tester.widget<TextButton>(button('Resume match')).onPressed,
+          isNotNull,
+        );
+        expect(
+          tester.widget<TextButton>(button('Complete match')).onPressed,
+          isNotNull,
+        );
+
+        await db.customStatement('DROP TRIGGER reject_resume');
+        now = now.add(const Duration(seconds: 5));
         await tester.tap(onCourt('Resume match'));
         await awaitText('Playing');
+        expect(onCourt('Could not resume match. Try again.'), findsNothing);
         expect(onCourt('00:45 elapsed'), findsOneWidget);
-        expect((await persisted(firstId)).pausedTotalMs, 25000);
+        expect((await persisted(firstId)).pausedTotalMs, 30000);
         now = now.add(const Duration(seconds: 5));
         await awaitText('00:50 elapsed');
         expect(await persisted('match-2'), otherCourt);
@@ -555,6 +578,9 @@ void main() {
 
         await tester.tap(onCourt('Pause match'));
         await awaitText('Paused');
+        now = now.add(const Duration(minutes: 2));
+        await tester.pump(const Duration(seconds: 1));
+        expect(onCourt('00:50 elapsed'), findsOneWidget);
         await tester.tap(onCourt('Complete match'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Complete'));
@@ -563,7 +589,10 @@ void main() {
           await tester.pump();
         }
         expect(firstCourt, findsNothing);
-        expect((await persisted(firstId)).status, MatchStatus.completed);
+        final completed = await persisted(firstId);
+        expect(completed.status, MatchStatus.completed);
+        expect(completed.actualEndAt, now.millisecondsSinceEpoch);
+        expect(completed.playedDurationMs, 50000);
         expect(await db.select(db.playerGameHistory).get(), hasLength(4));
         expect(await persisted('match-2'), otherCourt);
       } finally {
