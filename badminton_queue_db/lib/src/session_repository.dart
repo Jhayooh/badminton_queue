@@ -597,6 +597,99 @@ class SessionRepository {
     },
   );
 
+  /// Freezes the elapsed play time of a running match at [now].
+  Future<void> pauseMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) => _changeMatchPause(cmdId, sessionId, matchId, now, resume: false);
+
+  /// Resumes a paused match at [now], accumulating its closed pause interval.
+  Future<void> resumeMatch({
+    required String cmdId,
+    required String sessionId,
+    required String matchId,
+    required DateTime now,
+  }) => _changeMatchPause(cmdId, sessionId, matchId, now, resume: true);
+
+  Future<void> _changeMatchPause(
+    String cmdId,
+    String sessionId,
+    String matchId,
+    DateTime now, {
+    required bool resume,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    resume ? SessionCommandKind.resumeMatch : SessionCommandKind.pauseMatch,
+    now,
+    () async {
+      if (!now.isUtc) {
+        throw ArgumentError.value(now, 'now', 'Must be UTC');
+      }
+
+      final matches = _db.matches;
+      final matchFilter =
+          matches.id.equals(matchId) & matches.sessionId.equals(sessionId);
+      final match = await (_db.select(
+        matches,
+      )..where((_) => matchFilter)).getSingleOrNull();
+      if (match == null || match.status != MatchStatus.inProgress) {
+        throw StateError('Match $matchId must be in progress');
+      }
+
+      final pausedAt = match.pausedAt;
+      if (resume != (pausedAt != null)) {
+        throw StateError(
+          resume
+              ? 'Match $matchId must be paused'
+              : 'Match $matchId must be running',
+        );
+      }
+
+      final at = now.millisecondsSinceEpoch;
+      final start = match.actualStartAt;
+      final playUntil = pausedAt ?? at;
+      if (start == null ||
+          match.actualEndAt != null ||
+          playUntil < start ||
+          playUntil > at ||
+          match.pausedTotalMs < 0 ||
+          match.pausedTotalMs > playUntil - start) {
+        throw StateError('Match $matchId has invalid pause timestamps');
+      }
+
+      // Accumulated pause duration alone cannot detect a backdated pause
+      // after a resume when the match has already accrued playing time.
+      final events = _db.sessionEvents;
+      final lastResume =
+          await (_db.select(events)
+                ..where(
+                  (row) =>
+                      row.sessionId.equals(sessionId) &
+                      row.matchId.equals(matchId) &
+                      row.kind.equalsValue(SessionCommandKind.resumeMatch),
+                )
+                ..orderBy([(row) => OrderingTerm.desc(row.occurredAt)])
+                ..limit(1))
+              .getSingleOrNull();
+      if (lastResume != null && playUntil < lastResume.occurredAt) {
+        throw StateError('Match $matchId pause precedes its last resume');
+      }
+
+      await (_db.update(matches)..where((_) => matchFilter)).write(
+        MatchesCompanion(
+          pausedAt: Value(resume ? null : at),
+          pausedTotalMs: resume
+              ? Value(match.pausedTotalMs + (at - playUntil))
+              : const Value.absent(),
+        ),
+      );
+    },
+    eventMatchId: matchId,
+  );
+
   /// Completes a live doubles match. The completion event carries the match
   /// ID and end time; its retained match row identifies the freed court.
   Future<void> completeMatch({
