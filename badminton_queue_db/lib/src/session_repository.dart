@@ -12,11 +12,97 @@ typedef SchedulingConfigSnapshot = ({
   int compatibilityRevision,
 });
 
+class StaleSuggestionPlan extends StateError {
+  StaleSuggestionPlan()
+    : super('The suggestion plan has a stale session version');
+}
+
 class SessionRepository {
   const SessionRepository(this._db);
 
   final CourtQueueDatabase _db;
   static final _random = Random.secure();
+
+  /// Refills the court recorded by a committed completion. A successful
+  /// refill, including an empty plan, is idempotent for that completion.
+  Future<void> refillFreedCourt({
+    required String sessionId,
+    required String completionCmdId,
+    required DateTime now,
+  }) async {
+    final cmdId = 'refill:$completionCmdId';
+    for (var attempt = 0; ; attempt++) {
+      final snapshot = await _db.transaction(() async {
+        final applied = await (_db.select(
+          _db.appliedCommands,
+        )..where((row) => row.cmdId.equals(cmdId))).getSingleOrNull();
+        if (applied != null) return null;
+
+        final completion =
+            await (_db.select(_db.sessionEvents)..where(
+                  (row) =>
+                      row.cmdId.equals(completionCmdId) &
+                      row.sessionId.equals(sessionId) &
+                      row.kind.equalsValue(SessionCommandKind.completeMatch),
+                ))
+                .getSingleOrNull();
+        if (completion == null) {
+          throw StateError('Refill requires a committed match completion');
+        }
+        final session = await _session(sessionId).getSingle();
+        if (session.status == SessionStatus.ended) return null;
+        final state = (await _readSessionState(sessionId))!;
+        final courtId = state.matches
+            .firstWhere((match) => match.id == completion.matchId)
+            .courtId;
+        final court = state.courts
+            .where((court) => court.id == courtId && court.isOperational)
+            .firstOrNull;
+        if (court == null ||
+            state.matches.any(
+              (match) => match.courtId == courtId && match.isActive,
+            )) {
+          return null;
+        }
+        return (
+          court: court,
+          state: state,
+          version: session.version,
+          config: (await getSchedulingConfig(sessionId))!,
+        );
+      });
+      if (snapshot == null) return;
+
+      final state = snapshot.state;
+      final courtId = snapshot.court.id;
+      // Keep every match in the input so assignments on other courts still
+      // reserve their players. Only the freed court supplies candidate slots.
+      final plan = const DynamicScheduleManager().reschedule(
+        SessionState(
+          players: state.players,
+          courts: [snapshot.court],
+          matches: state.matches,
+          defaultMatchDuration: state.defaultMatchDuration,
+        ),
+        CourtFreed(courtId),
+        snapshot.config,
+        now,
+      );
+      try {
+        await applySuggestions(
+          cmdId: cmdId,
+          sessionId: sessionId,
+          courtId: courtId,
+          sessionVersion: snapshot.version,
+          plan: plan,
+          now: now,
+        );
+        return;
+      } on StaleSuggestionPlan {
+        if (attempt == 1) rethrow;
+      }
+    }
+  }
 
   /// Applies the engine's court diff. Flags and explanations are advisory.
   Future<void> applySuggestions({
@@ -34,7 +120,7 @@ class SessionRepository {
     () async {
       final session = await _session(sessionId).getSingle();
       if (session.version != sessionVersion) {
-        throw StateError('The suggestion plan has a stale session version');
+        throw StaleSuggestionPlan();
       }
       if (session.status == SessionStatus.ended) {
         throw StateError('Session $sessionId has ended');
