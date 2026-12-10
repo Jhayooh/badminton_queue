@@ -489,6 +489,50 @@ void main() {
       },
     );
 
+    test(
+      'policy changes preserve the remainder centavo across count changes',
+      () async {
+        await _addMember(db, repo, 'a');
+        await _addMember(db, repo, 'b');
+        await _replace(
+          repo,
+          'odd-draft',
+          const DraftExpenses.combined(
+            rentalCentavos: 101,
+            shuttleUnitPriceCentavos: 0,
+            shuttleQuantity: 0,
+          ),
+        );
+
+        Future<ExpenseEstimate> estimate() async =>
+            (await repo.watchExpenseEstimate('session').first)!;
+
+        final original = await estimate();
+        expect(original.shares.map((share) => share.centavos), [51, 50]);
+        await _override(repo, 'fewer-shares', 1);
+        await _policy(repo, 'zero-charge', EarlyLeaverPolicy.custom, amount: 0);
+        final unassigned = await estimate();
+        expect(unassigned.anonymousShares.single, (count: 1, centavos: 101));
+        expect(unassigned.billingParticipants.first.customCentavos, 0);
+        expect(unassigned.billingParticipants.first.adjustedCentavos, isNull);
+
+        await _override(repo, 'restore-count', null);
+        final adjusted = await estimate();
+        expect(adjusted.shares, original.shares);
+        expect(adjusted.billingParticipants.map((p) => p.adjustedCentavos), [
+          0,
+          50,
+        ]);
+        expect(adjusted.adjustmentDifference, BigInt.from(-51));
+
+        await _policy(repo, 'restore-full', EarlyLeaverPolicy.full);
+        final restored = await estimate();
+        expect(restored.shares, original.shares);
+        expect(restored.billingParticipants.first.adjustedCentavos, 51);
+        expect(restored.adjustmentDifference, BigInt.zero);
+      },
+    );
+
     test('validates overrides and retries a rolled-back command', () async {
       for (final count in [0, -1]) {
         await expectLater(_override(repo, 'retry', count), throwsArgumentError);
