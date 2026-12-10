@@ -11,6 +11,12 @@ final draftExpensesProvider = FutureProvider.autoDispose
       return repository.getDraftExpenses(sessionId);
     }, retry: (_, _) => null);
 
+final expenseEstimateProvider = StreamProvider.autoDispose
+    .family<ExpenseEstimate?, String>((ref, sessionId) async* {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      yield* repository.watchExpenseEstimate(sessionId);
+    }, retry: (_, _) => null);
+
 final expenseCommandsProvider = NotifierProvider<ExpenseCommands, void>(
   ExpenseCommands.new,
 );

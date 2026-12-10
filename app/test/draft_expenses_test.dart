@@ -95,6 +95,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tap(tester, 'Friday doubles');
+    await _tap(tester, 'Expense estimate');
+    expect(find.text('No draft expenses saved.'), findsOneWidget);
+    await _tap(tester, 'Close');
     await _tap(tester, 'Draft expenses');
 
     const combined = 'Combined rental amount';
@@ -125,6 +128,13 @@ void main() {
       (await repository.getDraftExpenses('session'))!.combinedRentalCentavos,
       12345,
     );
+
+    await _tap(tester, 'Expense estimate');
+    expect(find.text('Court rental: \u20b1123.45'), findsOneWidget);
+    expect(find.text('Shuttlecocks: \u20b10.18'), findsOneWidget);
+    expect(find.text('Total: \u20b1123.63'), findsOneWidget);
+    expect(find.text('No players have been present yet.'), findsOneWidget);
+    await _tap(tester, 'Close');
 
     await _tap(tester, 'Draft expenses');
     expect(_value(tester, combined), '123.45');

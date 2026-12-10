@@ -24,29 +24,97 @@ class SessionRepository {
   static final _random = Random.secure();
 
   Future<DraftExpenses?> getDraftExpenses(String sessionId) =>
-      _db.transaction(() async {
-        if (await _session(sessionId).getSingleOrNull() == null) return null;
-        final draft = await _readDraftExpenseRow(sessionId);
-        if (draft == null) return null;
-        final combined = draft.combinedRentalCentavos;
-        if (combined != null) {
-          return DraftExpenses.combined(
-            rentalCentavos: combined,
-            shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
-            shuttleQuantity: draft.shuttleQuantity,
-          );
-        }
-        final courts = await (_db.select(
+      _db.transaction(() => _readDraftExpenses(sessionId));
+
+  Future<DraftExpenses?> _readDraftExpenses(String sessionId) async {
+    if (await _session(sessionId).getSingleOrNull() == null) return null;
+    final draft = await _readDraftExpenseRow(sessionId);
+    if (draft == null) return null;
+    final combined = draft.combinedRentalCentavos;
+    if (combined != null) {
+      return DraftExpenses.combined(
+        rentalCentavos: combined,
+        shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
+        shuttleQuantity: draft.shuttleQuantity,
+      );
+    }
+    final courts = await (_db.select(
+      _db.courtExpenses,
+    )..where((row) => row.sessionId.equals(sessionId))).get();
+    return DraftExpenses.perCourt(
+      courtRentalCentavos: {
+        for (final court in courts) court.courtId: court.rentalCentavos,
+      },
+      shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
+      shuttleQuantity: draft.shuttleQuantity,
+    );
+  }
+
+  Stream<ExpenseEstimate?> watchExpenseEstimate(String sessionId) => _db
+      .customSelect(
+        'SELECT id FROM sessions WHERE id = ? AND deleted_at IS NULL',
+        variables: [Variable.withString(sessionId)],
+        readsFrom: {
+          _db.sessions,
+          _db.sessionExpenses,
           _db.courtExpenses,
-        )..where((row) => row.sessionId.equals(sessionId))).get();
-        return DraftExpenses.perCourt(
-          courtRentalCentavos: {
-            for (final court in courts) court.courtId: court.rentalCentavos,
-          },
-          shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
-          shuttleQuantity: draft.shuttleQuantity,
-        );
-      });
+          _db.playerSessions,
+          _db.players,
+        },
+      )
+      .watch()
+      .asyncMap((_) => _db.transaction(() => _readExpenseEstimate(sessionId)));
+
+  Future<ExpenseEstimate?> _readExpenseEstimate(String sessionId) async {
+    final draft = await _readDraftExpenses(sessionId);
+    if (draft == null) return null;
+
+    final members = _db.playerSessions;
+    final players = _db.players;
+    final participants =
+        await (_db.select(members).join([
+                innerJoin(players, players.id.equalsExp(members.playerId)),
+              ])
+              ..where(members.sessionId.equals(sessionId) & members.everPresent)
+              ..orderBy([OrderingTerm.asc(members.id)]))
+            .get();
+
+    final combined = draft.combinedRentalCentavos;
+    final prices = draft.courtRentalCentavos.values.toList();
+    // Draft fields fit SQLite integers individually, but their total may not.
+    final exactRental = combined == null
+        ? prices.fold(BigInt.zero, (sum, price) => sum + BigInt.from(price))
+        : BigInt.from(combined);
+    final exactTotal =
+        exactRental +
+        BigInt.from(draft.shuttleUnitPriceCentavos) *
+            BigInt.from(draft.shuttleQuantity);
+    if (!exactTotal.isValidInt) {
+      throw const ExpenseEstimateOutOfRange();
+    }
+
+    final breakdown = const ExpenseCalculator().calculate(
+      rental: combined == null
+          ? PerCourtRental(prices)
+          : CombinedRental(combined),
+      shuttlePrice: draft.shuttleUnitPriceCentavos,
+      shuttleQty: draft.shuttleQuantity,
+      attendedCount: participants.length,
+    );
+    return ExpenseEstimate(
+      courtTotal: breakdown.courtTotal,
+      shuttleTotal: breakdown.shuttleTotal,
+      total: breakdown.total,
+      shares: List.unmodifiable([
+        for (final (index, row) in participants.indexed)
+          (
+            membershipId: row.readTable(members).id,
+            playerName: row.readTable(players).name,
+            centavos: breakdown.shares[index],
+          ),
+      ]),
+    );
+  }
 
   Future<SessionExpense?> _readDraftExpenseRow(String sessionId) async {
     final draft = await (_db.select(

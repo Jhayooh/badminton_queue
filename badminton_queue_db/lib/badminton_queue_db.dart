@@ -9,6 +9,7 @@ export 'package:badminton_queue/badminton_queue.dart'
     show
         CompatibilityMatrix,
         FairnessWeights,
+        formatPeso,
         MatchOrigin,
         MatchStatus,
         MatchValidation,

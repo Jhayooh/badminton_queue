@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../expenses/presentation/draft_expenses_dialog.dart';
+import '../../expenses/presentation/expense_estimate_dialog.dart';
 import '../domain/session_providers.dart';
 import 'session_courts.dart';
 import 'session_dialog.dart';
@@ -72,6 +73,13 @@ class SessionScreen extends ConsumerWidget {
                       builder: (_) => DraftExpensesDialog(sessionId: id),
                     ),
                     child: const Text('Draft expenses'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => ExpenseEstimateDialog(sessionId: id),
+                    ),
+                    child: const Text('Expense estimate'),
                   ),
                   FilledButton.icon(
                     onPressed: () => showDialog<bool>(
