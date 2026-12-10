@@ -129,9 +129,15 @@ void main() {
   Future<int> version() async =>
       (await repository.watchSession('session').first)!.version;
 
-  ManualMatchApproval review({int revision = 0, bool changedTeams = false}) {
-    ManualMatchPlayer player(int index) =>
-        (membershipId: 'm$index', skill: SkillLevel.lowIntermediate);
+  ManualMatchApproval review({
+    int revision = 0,
+    bool changedTeams = false,
+    SkillLevel firstSkill = SkillLevel.lowIntermediate,
+  }) {
+    ManualMatchPlayer player(int index) => (
+      membershipId: 'm$index',
+      skill: index == 0 ? firstSkill : SkillLevel.lowIntermediate,
+    );
     return (
       teamA: (player(0), player(changedTeams ? 2 : 1)),
       teamB: (player(changedTeams ? 1 : 2), player(3)),
@@ -206,6 +212,92 @@ void main() {
         everyElement(isTrue),
       );
       expect(await version(), 3);
+    },
+  );
+
+  test(
+    'confirmation rechecks the current court, attendance, and skill',
+    () async {
+      await apply(SchedulePlan(upserts: [proposal()]));
+      final original = await db.select(db.matches).getSingle();
+      final assignments = await db.select(db.matchPlayers).get();
+      final events = await db.select(db.sessionEvents).get();
+      final initialVersion = await version();
+      final court = db.update(db.courts)
+        ..where((row) => row.id.equals('court'));
+      final member = db.update(db.playerSessions)
+        ..where((row) => row.id.equals('m0'));
+      final player = db.update(db.players)..where((row) => row.id.equals('p0'));
+
+      await expectLater(
+        confirm(original.id, court: 'second'),
+        throwsStateError,
+      );
+      await court.write(const CourtsCompanion(isOperational: Value(false)));
+      await expectLater(confirm(original.id), throwsStateError);
+      await court.write(const CourtsCompanion(isOperational: Value(true)));
+      await member.write(
+        const PlayerSessionsCompanion(status: Value(AttendanceStatus.onBreak)),
+      );
+      await expectLater(confirm(original.id), throwsStateError);
+      await member.write(
+        const PlayerSessionsCompanion(status: Value(AttendanceStatus.present)),
+      );
+      await player.write(const PlayersCompanion(skillLevel: Value(4)));
+      await expectLater(
+        confirm(original.id, approved: true),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      await expectLater(
+        confirm(
+          original.id,
+          lineup: review(firstSkill: SkillLevel.advanced),
+          approved: true,
+        ),
+        throwsStateError,
+      );
+      expect(await db.select(db.matches).getSingle(), original);
+      expect(await db.select(db.matchPlayers).get(), assignments);
+      expect(await db.select(db.sessionEvents).get(), events);
+      expect(await version(), initialVersion);
+
+      await player.write(const PlayersCompanion(skillLevel: Value(2)));
+      await confirm(original.id);
+      expect(await version(), initialVersion + 1);
+    },
+  );
+
+  test(
+    'a reviewed suggestion cannot confirm its persisted replacement',
+    () async {
+      await apply(SchedulePlan(upserts: [proposal()]));
+      final original = await db.select(db.matches).getSingle();
+      await repository.applySuggestions(
+        cmdId: 'replace',
+        sessionId: 'session',
+        courtId: 'court',
+        sessionVersion: await version(),
+        plan: SchedulePlan(
+          removals: [original.id],
+          upserts: [
+            proposal(teamA: ['m4', 'm5'], teamB: ['m6', 'm7']),
+          ],
+        ),
+        now: now,
+      );
+      final replacement = await db.select(db.matches).getSingle();
+      expect(replacement.id, isNot(original.id));
+      final assignments = await db.select(db.matchPlayers).get();
+      final currentVersion = await version();
+
+      await expectLater(confirm(original.id, approved: true), throwsStateError);
+      await expectLater(
+        confirm(replacement.id, approved: true),
+        throwsA(isA<StaleManualMatchApproval>()),
+      );
+      expect(await db.select(db.matches).getSingle(), replacement);
+      expect(await db.select(db.matchPlayers).get(), assignments);
+      expect(await version(), currentVersion);
     },
   );
 
