@@ -93,9 +93,98 @@ Future<void> _override(SessionRepository repo, String cmdId, int? count) =>
       now: _now,
     );
 
+Future<void> _addMember(
+  CourtQueueDatabase db,
+  SessionRepository repo,
+  String id, {
+  String session = 'session',
+  bool attended = true,
+}) async {
+  await PlayerRepository(db).createPlayer(
+    cmdId: 'profile-$id',
+    player: Player(id: id, name: id, skillLevel: 1),
+  );
+  await repo.addPlayer(
+    cmdId: 'membership-$id',
+    sessionId: session,
+    membershipId: id,
+    playerId: id,
+    now: _now,
+  );
+  if (attended) {
+    await repo.setPlayerStatus(
+      cmdId: 'present-$id',
+      sessionId: session,
+      membershipId: id,
+      status: AttendanceStatus.present,
+      now: _now,
+    );
+  }
+}
+
+Future<void> _policy(
+  SessionRepository repo,
+  String cmd,
+  EarlyLeaverPolicy policy, {
+  String member = 'a',
+  int? amount,
+}) => repo.setEarlyLeaverPolicy(
+  cmdId: cmd,
+  sessionId: 'session',
+  membershipId: member,
+  policy: policy,
+  customCentavos: amount,
+  now: _now,
+);
+
 void main() {
   late CourtQueueDatabase db;
   late SessionRepository repo;
+
+  test(
+    'v12 upgrade preserves billing inputs and policies survive reopening',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('billing_policy_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/courtqueue.sqlite');
+      Future<void> open(
+        Future<void> Function(CourtQueueDatabase, SessionRepository) action,
+      ) async {
+        final db = CourtQueueDatabase(NativeDatabase(file));
+        try {
+          await action(db, SessionRepository(db));
+        } finally {
+          await db.close();
+        }
+      }
+
+      await open((db, repo) async {
+        await _createSession(repo, 'session');
+        await _addMember(db, repo, 'a');
+        await _replace(repo, 'draft', _combined);
+        await _override(repo, 'count', 1);
+        await db.customStatement('DROP TABLE billing_members');
+        await db.customStatement('PRAGMA user_version = 12');
+      });
+      await open((db, repo) async {
+        final estimate = (await repo.watchExpenseEstimate('session').first)!;
+        expect(estimate.total, 72000);
+        expect(estimate.billingCountOverride, 1);
+        expect(
+          estimate.billingParticipants.single.policy,
+          EarlyLeaverPolicy.full,
+        );
+        expect(estimate.billingParticipants.single.adjustedCentavos, 72000);
+        await _policy(repo, 'custom', EarlyLeaverPolicy.custom, amount: 1);
+      });
+      await open((db, repo) async {
+        final estimate = (await repo.watchExpenseEstimate('session').first)!;
+        expect(estimate.billingParticipants.single.baseCentavos, 72000);
+        expect(estimate.billingParticipants.single.adjustedCentavos, 1);
+        expect(estimate.adjustmentDifference, BigInt.from(-71999));
+      });
+    },
+  );
 
   test(
     'upgrades v11 and persists overrides and clearing across reopening',
@@ -121,6 +210,7 @@ void main() {
         await database.customStatement(
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
+        await database.customStatement('DROP TABLE billing_members');
         await database.customStatement('PRAGMA user_version = 11');
       });
       await withDatabase((database) async {
@@ -278,6 +368,124 @@ void main() {
         final cleared = (await next())!;
         expect(cleared.billingCountOverride, isNull);
         expect(cleared.shares, updated.shares);
+      },
+    );
+
+    test(
+      'draft charge policies preserve shares and isolate failed writes',
+      () async {
+        await _createSession(repo, 'other');
+        await _addMember(db, repo, 'a');
+        await _addMember(db, repo, 'b');
+        await _addMember(db, repo, 'never', attended: false);
+        await _addMember(db, repo, 'foreign', session: 'other');
+        await _replace(repo, 'draft', _combined);
+        final updates = StreamIterator(repo.watchExpenseEstimate('session'));
+        addTearDown(updates.cancel);
+        Future<ExpenseEstimate> next([
+          bool Function(ExpenseEstimate)? matches,
+        ]) async {
+          while (await updates.moveNext()) {
+            final estimate = updates.current!;
+            if (matches == null || matches(estimate)) return estimate;
+          }
+          throw StateError('Estimate stream closed before the expected update');
+        }
+
+        final initial = await next();
+        expect(initial.billingParticipants.map((p) => p.policy), [
+          EarlyLeaverPolicy.full,
+          EarlyLeaverPolicy.full,
+        ]);
+        await _policy(repo, 'waive', EarlyLeaverPolicy.waive);
+        final waived = await next();
+        expect(waived.shares, initial.shares);
+        expect(waived.billingParticipants.map((p) => p.adjustedCentavos), [
+          0,
+          36000,
+        ]);
+        expect(waived.adjustmentDifference, BigInt.from(-36000));
+
+        for (final member in ['never', 'foreign', 'missing']) {
+          await expectLater(
+            _policy(repo, 'retry', EarlyLeaverPolicy.waive, member: member),
+            throwsStateError,
+          );
+        }
+        for (final (policy, amount) in [
+          (EarlyLeaverPolicy.custom, null),
+          (EarlyLeaverPolicy.custom, -1),
+          (EarlyLeaverPolicy.full, 1),
+          (EarlyLeaverPolicy.waive, 0),
+        ]) {
+          await expectLater(
+            _policy(repo, 'retry', policy, amount: amount),
+            throwsArgumentError,
+          );
+        }
+        await db.customStatement("""
+        CREATE TRIGGER reject_policy BEFORE INSERT ON session_events
+        WHEN NEW.cmd_id = 'retry'
+        BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+      """);
+        await expectLater(
+          _policy(repo, 'retry', EarlyLeaverPolicy.custom, amount: 0),
+          throwsA(isA<SqliteException>()),
+        );
+        expect(
+          (await db.select(db.billingMembers).get()).single.policy,
+          EarlyLeaverPolicy.waive,
+        );
+        await db.customStatement('DROP TRIGGER reject_policy');
+        const max = 9223372036854775807;
+        await _policy(repo, 'retry', EarlyLeaverPolicy.custom, amount: max);
+        expect(
+          (await db.select(db.billingMembers).get()).single.customCentavos,
+          max,
+        );
+        final custom = await next(
+          (e) => e.billingParticipants.first.customCentavos == max,
+        );
+        expect(custom.shares, initial.shares);
+        expect(
+          custom.adjustmentDifference,
+          BigInt.from(max) - BigInt.from(36000),
+        );
+        await _policy(repo, 'retry', EarlyLeaverPolicy.full);
+        await _policy(
+          repo,
+          'custom-b',
+          EarlyLeaverPolicy.custom,
+          member: 'b',
+          amount: max,
+        );
+        expect(
+          (await next(
+            (e) => e.billingParticipants.last.customCentavos == max,
+          )).adjustmentDifference,
+          BigInt.from(max) * BigInt.two - BigInt.from(72000),
+        );
+
+        await _override(repo, 'mismatch', 3);
+        final mismatch = await next((e) => e.billingCountOverride == 3);
+        expect(mismatch.shares, isEmpty);
+        expect(mismatch.anonymousShares.single, (count: 3, centavos: 24000));
+        expect(mismatch.billingParticipants.first.customCentavos, max);
+        expect(mismatch.billingParticipants.first.baseCentavos, isNull);
+        expect(mismatch.billingParticipants.first.adjustedCentavos, isNull);
+        expect(mismatch.adjustmentDifference, isNull);
+        await _policy(repo, 'full-a', EarlyLeaverPolicy.full);
+        final full = await next(
+          (e) => e.billingParticipants.first.policy == EarlyLeaverPolicy.full,
+        );
+        expect(full.billingParticipants.first.customCentavos, isNull);
+        expect(
+          (await repo.watchExpenseEstimate('other').first)!
+              .billingParticipants
+              .single
+              .policy,
+          EarlyLeaverPolicy.full,
+        );
       },
     );
 
@@ -607,6 +815,7 @@ void main() {
             mixed ? _combined : _perCourt({'court-a': 10000}),
           );
           await _removeExpenseGuards(legacy);
+          await legacy.customStatement('DROP TABLE billing_members');
           if (mixed) await _insertCourtExpense(legacy);
           await legacy.customStatement(
             'ALTER TABLE sessions DROP COLUMN billing_count_override',
@@ -680,6 +889,7 @@ void main() {
         await legacy.customStatement(
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
+        await legacy.customStatement('DROP TABLE billing_members');
         await legacy.customStatement('PRAGMA user_version = 9');
       } finally {
         await legacy.close();

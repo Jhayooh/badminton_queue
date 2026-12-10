@@ -5072,6 +5072,302 @@ class CourtExpensesCompanion extends UpdateCompanion<CourtExpense> {
   }
 }
 
+class $BillingMembersTable extends BillingMembers
+    with TableInfo<$BillingMembersTable, BillingMember> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BillingMembersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _playerSessionIdMeta = const VerificationMeta(
+    'playerSessionId',
+  );
+  @override
+  late final GeneratedColumn<String> playerSessionId = GeneratedColumn<String>(
+    'player_session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES player_sessions (id)',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<EarlyLeaverPolicy, String>
+  policy = GeneratedColumn<String>(
+    'policy',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  ).withConverter<EarlyLeaverPolicy>($BillingMembersTable.$converterpolicy);
+  static const VerificationMeta _customCentavosMeta = const VerificationMeta(
+    'customCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> customCentavos = GeneratedColumn<int>(
+    'custom_centavos',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    playerSessionId,
+    policy,
+    customCentavos,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'billing_members';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BillingMember> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('player_session_id')) {
+      context.handle(
+        _playerSessionIdMeta,
+        playerSessionId.isAcceptableOrUnknown(
+          data['player_session_id']!,
+          _playerSessionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_playerSessionIdMeta);
+    }
+    if (data.containsKey('custom_centavos')) {
+      context.handle(
+        _customCentavosMeta,
+        customCentavos.isAcceptableOrUnknown(
+          data['custom_centavos']!,
+          _customCentavosMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {playerSessionId};
+  @override
+  BillingMember map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BillingMember(
+      playerSessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}player_session_id'],
+      )!,
+      policy: $BillingMembersTable.$converterpolicy.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}policy'],
+        )!,
+      ),
+      customCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_centavos'],
+      ),
+    );
+  }
+
+  @override
+  $BillingMembersTable createAlias(String alias) {
+    return $BillingMembersTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<EarlyLeaverPolicy, String, String>
+  $converterpolicy = const EnumNameConverter<EarlyLeaverPolicy>(
+    EarlyLeaverPolicy.values,
+  );
+}
+
+class BillingMember extends DataClass implements Insertable<BillingMember> {
+  final String playerSessionId;
+  final EarlyLeaverPolicy policy;
+  final int? customCentavos;
+  const BillingMember({
+    required this.playerSessionId,
+    required this.policy,
+    this.customCentavos,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['player_session_id'] = Variable<String>(playerSessionId);
+    {
+      map['policy'] = Variable<String>(
+        $BillingMembersTable.$converterpolicy.toSql(policy),
+      );
+    }
+    if (!nullToAbsent || customCentavos != null) {
+      map['custom_centavos'] = Variable<int>(customCentavos);
+    }
+    return map;
+  }
+
+  BillingMembersCompanion toCompanion(bool nullToAbsent) {
+    return BillingMembersCompanion(
+      playerSessionId: Value(playerSessionId),
+      policy: Value(policy),
+      customCentavos: customCentavos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customCentavos),
+    );
+  }
+
+  factory BillingMember.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BillingMember(
+      playerSessionId: serializer.fromJson<String>(json['playerSessionId']),
+      policy: $BillingMembersTable.$converterpolicy.fromJson(
+        serializer.fromJson<String>(json['policy']),
+      ),
+      customCentavos: serializer.fromJson<int?>(json['customCentavos']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'playerSessionId': serializer.toJson<String>(playerSessionId),
+      'policy': serializer.toJson<String>(
+        $BillingMembersTable.$converterpolicy.toJson(policy),
+      ),
+      'customCentavos': serializer.toJson<int?>(customCentavos),
+    };
+  }
+
+  BillingMember copyWith({
+    String? playerSessionId,
+    EarlyLeaverPolicy? policy,
+    Value<int?> customCentavos = const Value.absent(),
+  }) => BillingMember(
+    playerSessionId: playerSessionId ?? this.playerSessionId,
+    policy: policy ?? this.policy,
+    customCentavos: customCentavos.present
+        ? customCentavos.value
+        : this.customCentavos,
+  );
+  BillingMember copyWithCompanion(BillingMembersCompanion data) {
+    return BillingMember(
+      playerSessionId: data.playerSessionId.present
+          ? data.playerSessionId.value
+          : this.playerSessionId,
+      policy: data.policy.present ? data.policy.value : this.policy,
+      customCentavos: data.customCentavos.present
+          ? data.customCentavos.value
+          : this.customCentavos,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BillingMember(')
+          ..write('playerSessionId: $playerSessionId, ')
+          ..write('policy: $policy, ')
+          ..write('customCentavos: $customCentavos')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(playerSessionId, policy, customCentavos);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BillingMember &&
+          other.playerSessionId == this.playerSessionId &&
+          other.policy == this.policy &&
+          other.customCentavos == this.customCentavos);
+}
+
+class BillingMembersCompanion extends UpdateCompanion<BillingMember> {
+  final Value<String> playerSessionId;
+  final Value<EarlyLeaverPolicy> policy;
+  final Value<int?> customCentavos;
+  final Value<int> rowid;
+  const BillingMembersCompanion({
+    this.playerSessionId = const Value.absent(),
+    this.policy = const Value.absent(),
+    this.customCentavos = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BillingMembersCompanion.insert({
+    required String playerSessionId,
+    required EarlyLeaverPolicy policy,
+    this.customCentavos = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : playerSessionId = Value(playerSessionId),
+       policy = Value(policy);
+  static Insertable<BillingMember> custom({
+    Expression<String>? playerSessionId,
+    Expression<String>? policy,
+    Expression<int>? customCentavos,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (playerSessionId != null) 'player_session_id': playerSessionId,
+      if (policy != null) 'policy': policy,
+      if (customCentavos != null) 'custom_centavos': customCentavos,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BillingMembersCompanion copyWith({
+    Value<String>? playerSessionId,
+    Value<EarlyLeaverPolicy>? policy,
+    Value<int?>? customCentavos,
+    Value<int>? rowid,
+  }) {
+    return BillingMembersCompanion(
+      playerSessionId: playerSessionId ?? this.playerSessionId,
+      policy: policy ?? this.policy,
+      customCentavos: customCentavos ?? this.customCentavos,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (playerSessionId.present) {
+      map['player_session_id'] = Variable<String>(playerSessionId.value);
+    }
+    if (policy.present) {
+      map['policy'] = Variable<String>(
+        $BillingMembersTable.$converterpolicy.toSql(policy.value),
+      );
+    }
+    if (customCentavos.present) {
+      map['custom_centavos'] = Variable<int>(customCentavos.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BillingMembersCompanion(')
+          ..write('playerSessionId: $playerSessionId, ')
+          ..write('policy: $policy, ')
+          ..write('customCentavos: $customCentavos, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
@@ -5119,6 +5415,7 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     this,
   );
   late final $CourtExpensesTable courtExpenses = $CourtExpensesTable(this);
+  late final $BillingMembersTable billingMembers = $BillingMembersTable(this);
   late final Index oneInProgressMatchPerCourt = Index(
     'one_in_progress_match_per_court',
     'CREATE UNIQUE INDEX one_in_progress_match_per_court ON matches (court_id) WHERE status = \'in_progress\'',
@@ -5167,6 +5464,7 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     schedulingConfigs,
     sessionExpenses,
     courtExpenses,
+    billingMembers,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
     courtExpensePerCourtInsert,
@@ -7629,6 +7927,25 @@ final class $$PlayerSessionsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$BillingMembersTable, List<BillingMember>>
+  _billingMembersRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.billingMembers,
+        aliasName: 'player_sessions__id__billing_members__player_session_id',
+      );
+
+  $$BillingMembersTableProcessedTableManager get billingMembersRefs {
+    final manager = $$BillingMembersTableTableManager($_db, $_db.billingMembers)
+        .filter(
+          (f) => f.playerSessionId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(_billingMembersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PlayerSessionsTableFilterComposer
@@ -7773,6 +8090,31 @@ class $$PlayerSessionsTableFilterComposer
           }) => $$PlayerGameHistoryTableFilterComposer(
             $db: $db,
             $table: $db.playerGameHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> billingMembersRefs(
+    Expression<bool> Function($$BillingMembersTableFilterComposer f) f,
+  ) {
+    final $$BillingMembersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billingMembers,
+      getReferencedColumn: (t) => t.playerSessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillingMembersTableFilterComposer(
+            $db: $db,
+            $table: $db.billingMembers,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -8028,6 +8370,31 @@ class $$PlayerSessionsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> billingMembersRefs<T extends Object>(
+    Expression<T> Function($$BillingMembersTableAnnotationComposer a) f,
+  ) {
+    final $$BillingMembersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billingMembers,
+      getReferencedColumn: (t) => t.playerSessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillingMembersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billingMembers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PlayerSessionsTableTableManager
@@ -8048,6 +8415,7 @@ class $$PlayerSessionsTableTableManager
             bool playerId,
             bool matchPlayersRefs,
             bool playerGameHistoryRefs,
+            bool billingMembersRefs,
           })
         > {
   $$PlayerSessionsTableTableManager(
@@ -8133,12 +8501,14 @@ class $$PlayerSessionsTableTableManager
                 playerId = false,
                 matchPlayersRefs = false,
                 playerGameHistoryRefs = false,
+                billingMembersRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (matchPlayersRefs) db.matchPlayers,
                     if (playerGameHistoryRefs) db.playerGameHistory,
+                    if (billingMembersRefs) db.billingMembers,
                   ],
                   addJoins:
                       <
@@ -8231,6 +8601,26 @@ class $$PlayerSessionsTableTableManager
                           referencedColumn: 'player_session_id',
                           typedResults: items,
                         ),
+                      if (billingMembersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PlayerSession,
+                          $PlayerSessionsTable,
+                          BillingMember,
+                          $BillingMembersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PlayerSessionsTableReferences
+                              ._billingMembersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PlayerSessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).billingMembersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'player_session_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -8256,6 +8646,7 @@ typedef $$PlayerSessionsTableProcessedTableManager =
         bool playerId,
         bool matchPlayersRefs,
         bool playerGameHistoryRefs,
+        bool billingMembersRefs,
       })
     >;
 typedef $$MatchPlayersTableCreateCompanionBuilder =
@@ -10523,6 +10914,302 @@ typedef $$CourtExpensesTableProcessedTableManager =
       CourtExpense,
       PrefetchHooks Function()
     >;
+typedef $$BillingMembersTableCreateCompanionBuilder =
+    BillingMembersCompanion Function({
+      required String playerSessionId,
+      required EarlyLeaverPolicy policy,
+      Value<int?> customCentavos,
+      Value<int> rowid,
+    });
+typedef $$BillingMembersTableUpdateCompanionBuilder =
+    BillingMembersCompanion Function({
+      Value<String> playerSessionId,
+      Value<EarlyLeaverPolicy> policy,
+      Value<int?> customCentavos,
+      Value<int> rowid,
+    });
+
+final class $$BillingMembersTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $BillingMembersTable,
+          BillingMember
+        > {
+  $$BillingMembersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PlayerSessionsTable _playerSessionIdTable(_$CourtQueueDatabase db) =>
+      db.playerSessions.createAlias(
+        'billing_members__player_session_id__player_sessions__id',
+      );
+
+  $$PlayerSessionsTableProcessedTableManager get playerSessionId {
+    final $_column = $_itemColumn<String>('player_session_id')!;
+
+    final manager = $$PlayerSessionsTableTableManager(
+      $_db,
+      $_db.playerSessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_playerSessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BillingMembersTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $BillingMembersTable> {
+  $$BillingMembersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnWithTypeConverterFilters<EarlyLeaverPolicy, EarlyLeaverPolicy, String>
+  get policy => $composableBuilder(
+    column: $table.policy,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get customCentavos => $composableBuilder(
+    column: $table.customCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PlayerSessionsTableFilterComposer get playerSessionId {
+    final $$PlayerSessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerSessionId,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BillingMembersTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $BillingMembersTable> {
+  $$BillingMembersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get policy => $composableBuilder(
+    column: $table.policy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get customCentavos => $composableBuilder(
+    column: $table.customCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PlayerSessionsTableOrderingComposer get playerSessionId {
+    final $$PlayerSessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerSessionId,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BillingMembersTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $BillingMembersTable> {
+  $$BillingMembersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumnWithTypeConverter<EarlyLeaverPolicy, String> get policy =>
+      $composableBuilder(column: $table.policy, builder: (column) => column);
+
+  GeneratedColumn<int> get customCentavos => $composableBuilder(
+    column: $table.customCentavos,
+    builder: (column) => column,
+  );
+
+  $$PlayerSessionsTableAnnotationComposer get playerSessionId {
+    final $$PlayerSessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.playerSessionId,
+      referencedTable: $db.playerSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PlayerSessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.playerSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BillingMembersTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $BillingMembersTable,
+          BillingMember,
+          $$BillingMembersTableFilterComposer,
+          $$BillingMembersTableOrderingComposer,
+          $$BillingMembersTableAnnotationComposer,
+          $$BillingMembersTableCreateCompanionBuilder,
+          $$BillingMembersTableUpdateCompanionBuilder,
+          (BillingMember, $$BillingMembersTableReferences),
+          BillingMember,
+          PrefetchHooks Function({bool playerSessionId})
+        > {
+  $$BillingMembersTableTableManager(
+    _$CourtQueueDatabase db,
+    $BillingMembersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BillingMembersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BillingMembersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BillingMembersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> playerSessionId = const Value.absent(),
+                Value<EarlyLeaverPolicy> policy = const Value.absent(),
+                Value<int?> customCentavos = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BillingMembersCompanion(
+                playerSessionId: playerSessionId,
+                policy: policy,
+                customCentavos: customCentavos,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String playerSessionId,
+                required EarlyLeaverPolicy policy,
+                Value<int?> customCentavos = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BillingMembersCompanion.insert(
+                playerSessionId: playerSessionId,
+                policy: policy,
+                customCentavos: customCentavos,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BillingMembersTable, BillingMember>(table),
+                  $$BillingMembersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({playerSessionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (playerSessionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.playerSessionId,
+                                referencedTable: $$BillingMembersTableReferences
+                                    ._playerSessionIdTable(db),
+                                referencedColumn:
+                                    $$BillingMembersTableReferences
+                                        ._playerSessionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BillingMembersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $BillingMembersTable,
+      BillingMember,
+      $$BillingMembersTableFilterComposer,
+      $$BillingMembersTableOrderingComposer,
+      $$BillingMembersTableAnnotationComposer,
+      $$BillingMembersTableCreateCompanionBuilder,
+      $$BillingMembersTableUpdateCompanionBuilder,
+      (BillingMember, $$BillingMembersTableReferences),
+      BillingMember,
+      PrefetchHooks Function({bool playerSessionId})
+    >;
 
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
@@ -10553,4 +11240,6 @@ class $CourtQueueDatabaseManager {
       $$SessionExpensesTableTableManager(_db, _db.sessionExpenses);
   $$CourtExpensesTableTableManager get courtExpenses =>
       $$CourtExpensesTableTableManager(_db, _db.courtExpenses);
+  $$BillingMembersTableTableManager get billingMembers =>
+      $$BillingMembersTableTableManager(_db, _db.billingMembers);
 }

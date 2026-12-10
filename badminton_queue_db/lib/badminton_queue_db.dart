@@ -259,6 +259,22 @@ class PlayerGameHistory extends Table {
   List<String> get customConstraints => ["CHECK (team IN ('a', 'b'))"];
 }
 
+class BillingMembers extends Table {
+  TextColumn get playerSessionId => text().references(PlayerSessions, #id)();
+  TextColumn get policy => textEnum<EarlyLeaverPolicy>()();
+  IntColumn get customCentavos => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {playerSessionId};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK ((policy = 'custom' AND custom_centavos IS NOT NULL "
+        "AND typeof(custom_centavos) = 'integer' AND custom_centavos >= 0) "
+        "OR (policy IN ('full', 'waive') AND custom_centavos IS NULL))",
+  ];
+}
+
 @DriftDatabase(
   include: {'src/rental_guards.drift', 'src/match_assignment_guards.drift'},
   tables: [
@@ -275,13 +291,14 @@ class PlayerGameHistory extends Table {
     SchedulingConfigs,
     SessionExpenses,
     CourtExpenses,
+    BillingMembers,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -395,6 +412,7 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
       if (from >= 3 && from < 12) {
         await migrator.addColumn(sessions, sessions.billingCountOverride);
       }
+      if (from < 13) await migrator.createTable(billingMembers);
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');

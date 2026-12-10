@@ -27,6 +27,23 @@ class ExpenseCommands extends Notifier<void> {
   @override
   void build() {}
 
+  Future<void> setEarlyLeaverPolicy(
+    String sessionId,
+    String membershipId,
+    EarlyLeaverPolicy policy,
+    int? customCentavos,
+  ) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.setEarlyLeaverPolicy(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      membershipId: membershipId,
+      policy: policy,
+      customCentavos: customCentavos,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
   Future<void> setBillingCountOverride(String sessionId, int? count) async {
     final repository = await ref.read(sessionRepositoryProvider.future);
     await repository.setBillingCountOverride(
