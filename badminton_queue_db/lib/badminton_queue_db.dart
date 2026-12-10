@@ -139,6 +139,37 @@ class Courts extends Table {
   ];
 }
 
+class SessionExpenses extends Table {
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  IntColumn get combinedRentalCentavos => integer().nullable()();
+  IntColumn get shuttleUnitPriceCentavos => integer()();
+  IntColumn get shuttleQuantity => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sessionId};
+
+  @override
+  List<String> get customConstraints => [
+    'CHECK (combined_rental_centavos >= 0)',
+    'CHECK (shuttle_unit_price_centavos >= 0 AND shuttle_quantity >= 0)',
+  ];
+}
+
+class CourtExpenses extends Table {
+  TextColumn get sessionId => text().references(SessionExpenses, #sessionId)();
+  TextColumn get courtId => text()();
+  IntColumn get rentalCentavos => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sessionId, courtId};
+
+  @override
+  List<String> get customConstraints => [
+    'FOREIGN KEY (session_id, court_id) REFERENCES courts (session_id, id)',
+    'CHECK (rental_centavos >= 0)',
+  ];
+}
+
 class MatchStatusConverter extends TypeConverter<MatchStatus, String> {
   const MatchStatusConverter();
 
@@ -238,13 +269,15 @@ class PlayerGameHistory extends Table {
     MatchPlayers,
     PlayerGameHistory,
     SchedulingConfigs,
+    SessionExpenses,
+    CourtExpenses,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -332,6 +365,10 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         );
       }
       if (from < 9) await _createCompatibilityRevisionTrigger();
+      if (from < 10) {
+        await migrator.createTable(sessionExpenses);
+        await migrator.createTable(courtExpenses);
+      }
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');

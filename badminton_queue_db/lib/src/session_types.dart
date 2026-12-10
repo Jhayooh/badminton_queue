@@ -33,6 +33,29 @@ enum SessionCommandKind {
   cancelMatch,
   applySuggestions,
   confirmSuggestion,
+  replaceDraftExpenses,
+}
+
+class DraftExpenses {
+  const DraftExpenses.combined({
+    required int rentalCentavos,
+    required this.shuttleUnitPriceCentavos,
+    required this.shuttleQuantity,
+  }) : combinedRentalCentavos = rentalCentavos,
+       courtRentalCentavos = const {};
+
+  DraftExpenses.perCourt({
+    required Map<String, int> courtRentalCentavos,
+    required this.shuttleUnitPriceCentavos,
+    required this.shuttleQuantity,
+  }) : combinedRentalCentavos = null,
+       courtRentalCentavos = Map.unmodifiable(courtRentalCentavos);
+
+  /// Null selects per-court rental, including an empty draft.
+  final int? combinedRentalCentavos;
+  final Map<String, int> courtRentalCentavos;
+  final int shuttleUnitPriceCentavos;
+  final int shuttleQuantity;
 }
 
 class DuplicateCourtNumberException implements Exception {
