@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:badminton_queue_db/badminton_queue_db.dart';
@@ -96,6 +97,117 @@ void main() {
       await _createSession(repo, 'session');
       await _addCourt(repo, 'session', 'court-a', 1);
       await _addCourt(repo, 'session', 'court-b', 2);
+    });
+
+    test(
+      'estimates committed drafts and all ever-present shares live',
+      () async {
+        await _createSession(repo, 'other');
+        for (final id in ['b', 'a', 'never', 'foreign']) {
+          await PlayerRepository(db).createPlayer(
+            cmdId: 'create-$id',
+            player: Player(id: id, name: id, skillLevel: 1),
+          );
+          await repo.addPlayer(
+            cmdId: 'add-$id',
+            sessionId: id == 'foreign' ? 'other' : 'session',
+            membershipId: id,
+            playerId: id,
+            now: _now,
+          );
+        }
+        await repo.setPlayerStatus(
+          cmdId: 'foreign-present',
+          sessionId: 'other',
+          membershipId: 'foreign',
+          status: AttendanceStatus.present,
+          now: _now,
+        );
+        await repo.replaceDraftExpenses(
+          cmdId: 'foreign-draft',
+          sessionId: 'other',
+          draft: _combined,
+          now: _now,
+        );
+        final foreign = (await repo.watchExpenseEstimate('other').first)!;
+        expect(foreign.shares.single.membershipId, 'foreign');
+        final updates = StreamIterator(repo.watchExpenseEstimate('session'));
+        addTearDown(updates.cancel);
+        Future<ExpenseEstimate?> next() async {
+          expect(await updates.moveNext(), isTrue);
+          return updates.current;
+        }
+
+        Future<ExpenseEstimate> attendance(
+          String id,
+          AttendanceStatus status,
+        ) async {
+          await repo.setPlayerStatus(
+            cmdId: '$id-${status.name}',
+            sessionId: 'session',
+            membershipId: id,
+            status: status,
+            now: _now,
+          );
+          return (await next())!;
+        }
+
+        expect(await next(), isNull);
+        await _replace(repo, 'combined', _combined);
+        final empty = (await next())!;
+        expect(
+          (empty.courtTotal, empty.shuttleTotal, empty.total),
+          (45000, 27000, 72000),
+        );
+        expect(empty.shares, isEmpty);
+
+        final first = await attendance('b', AttendanceStatus.present);
+        expect(first.shares.single.centavos, 72000);
+        final departed = await attendance('b', AttendanceStatus.departed);
+        expect(departed.shares, first.shares);
+        await repo.removePlayer(
+          cmdId: 'remove-b',
+          sessionId: 'session',
+          membershipId: 'b',
+          now: _now,
+        );
+        expect((await next())!.shares, first.shares);
+        final second = await attendance('a', AttendanceStatus.waiting);
+        expect(second.shares.map((share) => share.membershipId), ['a', 'b']);
+
+        await _replace(
+          repo,
+          'per-court',
+          _perCourt({'court-a': 10000, 'court-b': 20001}),
+        );
+        final updated = (await next())!;
+        expect(
+          (updated.courtTotal, updated.shuttleTotal, updated.total),
+          (30001, 15000, 45001),
+        );
+        expect(updated.shares.map((share) => share.membershipId), ['a', 'b']);
+        expect(updated.shares.map((share) => share.centavos), [22501, 22500]);
+        expect(
+          updated.shares.fold(0, (sum, share) => sum + share.centavos),
+          updated.total,
+        );
+      },
+    );
+
+    test('reports totals outside the integer range without wrapping', () async {
+      await _replace(
+        repo,
+        'large',
+        const DraftExpenses.combined(
+          rentalCentavos: 9223372036854775807,
+          shuttleUnitPriceCentavos: 1,
+          shuttleQuantity: 1,
+        ),
+      );
+      await expectLater(
+        repo.watchExpenseEstimate('session').first,
+        throwsA(isA<ExpenseEstimateOutOfRange>()),
+      );
     });
 
     test('switches modes and replaces all previous court amounts', () async {

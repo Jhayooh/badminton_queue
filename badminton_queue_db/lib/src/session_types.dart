@@ -58,6 +58,26 @@ class DraftExpenses {
   final int shuttleQuantity;
 }
 
+typedef ExpenseShare = ({String membershipId, String playerName, int centavos});
+
+class ExpenseEstimate {
+  const ExpenseEstimate({
+    required this.courtTotal,
+    required this.shuttleTotal,
+    required this.total,
+    required this.shares,
+  });
+
+  final int courtTotal;
+  final int shuttleTotal;
+  final int total;
+  final List<ExpenseShare> shares;
+}
+
+class ExpenseEstimateOutOfRange implements Exception {
+  const ExpenseEstimateOutOfRange();
+}
+
 class DuplicateCourtNumberException implements Exception {
   const DuplicateCourtNumberException(this.number);
 
