@@ -162,5 +162,18 @@ void main() {
     expect(_value(tester, court), '27.50');
     expect(_value(tester, price), '0.09');
     expect(_value(tester, quantity), '2');
+
+    await _selectMode(tester, 'Per-court rental', 'Combined rental');
+    expect(_field(court), findsNothing);
+    const maxAmount = '92233720368547758.07';
+    await tester.enterText(_field(combined), maxAmount);
+    await _tap(tester, 'Save');
+    final combinedDraft = (await repository.getDraftExpenses('session'))!;
+    expect(combinedDraft.combinedRentalCentavos, 9223372036854775807);
+    expect(await db.select(db.courtExpenses).get(), isEmpty);
+
+    await _tap(tester, 'Draft expenses');
+    expect(_field(court), findsNothing);
+    expect(_value(tester, combined), maxAmount);
   });
 }
