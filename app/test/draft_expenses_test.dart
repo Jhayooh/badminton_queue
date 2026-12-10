@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/features/expenses/domain/expense_input.dart';
 import 'package:court_queue/features/expenses/presentation/expense_estimate_dialog.dart';
@@ -29,12 +31,31 @@ Future<void> _selectMode(WidgetTester tester, String from, String to) async {
   await _tap(tester, to);
 }
 
+class _GatedBillingRepository extends SessionRepository {
+  _GatedBillingRepository(super.db);
+
+  Completer<void>? finalizationGate;
+  int finalizationAttempts = 0;
+
+  @override
+  Future<void> finalizeBilling({
+    required String cmdId,
+    required String sessionId,
+    required DateTime now,
+  }) async {
+    finalizationAttempts++;
+    final gate = finalizationGate;
+    if (gate != null) await gate.future;
+    await super.finalizeBilling(cmdId: cmdId, sessionId: sessionId, now: now);
+  }
+}
+
 void main() {
   testWidgets(
     'finalizes saved charges after retry and reopens the immutable snapshot',
     (tester) async {
       final db = CourtQueueDatabase(NativeDatabase.memory());
-      final repository = SessionRepository(db);
+      final repository = _GatedBillingRepository(db);
       final now = DateTime.utc(2026);
       await tester.runAsync(() async {
         await repository.createSession(
@@ -157,7 +178,17 @@ void main() {
       await tester.runAsync(
         () => db.customStatement('DROP TRIGGER reject_snapshot'),
       );
-      await _tap(tester, 'Retry');
+      expect(repository.finalizationAttempts, 1);
+      final gate = repository.finalizationGate = Completer<void>();
+      await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+      await tester.pump();
+      final saving = find.widgetWithText(FilledButton, 'Finalizing…');
+      expect(tester.widget<FilledButton>(saving).onPressed, isNull);
+      expect(repository.finalizationAttempts, 2);
+      expect(find.text('Finalized billing'), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
       expect(find.text('Finalized billing'), findsOneWidget);
       expect(find.text('Alex: \u20b125.09'), findsOneWidget);
       expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
