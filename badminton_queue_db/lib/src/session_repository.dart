@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:badminton_queue/badminton_queue.dart';
@@ -28,6 +29,101 @@ class SessionRepository {
         if (await _session(sessionId).getSingleOrNull() == null) return null;
         return _readDraftExpenses(sessionId);
       });
+
+  Future<FinalizedBilling?> getFinalizedBilling(String sessionId) async {
+    final row = await (_db.select(
+      _db.billingSnapshots,
+    )..where((row) => row.sessionId.equals(sessionId))).getSingleOrNull();
+    if (row == null) return null;
+    final dues = jsonDecode(row.duesJson) as List<dynamic>;
+    return FinalizedBilling(
+      sessionId: row.sessionId,
+      finalizedAt: DateTime.fromMillisecondsSinceEpoch(
+        row.finalizedAt,
+        isUtc: true,
+      ),
+      courtTotal: row.courtTotal,
+      shuttleTotal: row.shuttleTotal,
+      expenseTotal: row.expenseTotal,
+      billingCount: row.billingCount,
+      billingCountOverride: row.billingCountOverride,
+      adjustedTotalCentavos: BigInt.parse(row.adjustedTotalCentavos),
+      shortfallCentavos: BigInt.parse(row.shortfallCentavos),
+      surplusCentavos: BigInt.parse(row.surplusCentavos),
+      dues: [
+        for (final due in dues.cast<Map<String, dynamic>>())
+          (
+            membershipId: due['membershipId'] as String,
+            playerName: due['playerName'] as String,
+            policy: EarlyLeaverPolicy.values.byName(due['policy'] as String),
+            customCentavos: due['customCentavos'] as int?,
+            baseCentavos: due['baseCentavos'] as int,
+            adjustedCentavos: due['adjustedCentavos'] as int,
+          ),
+      ],
+    );
+  }
+
+  Future<void> finalizeBilling({
+    required String cmdId,
+    required String sessionId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.finalizeBilling,
+    now,
+    () async {
+      final existing = await (_db.select(
+        _db.billingSnapshots,
+      )..where((row) => row.sessionId.equals(sessionId))).getSingleOrNull();
+      if (existing != null) throw StateError('Billing is already finalized');
+
+      final estimate = (await _readExpenseEstimate(sessionId))!;
+      if (!estimate.hasDraft) {
+        throw StateError('Billing requires a saved draft');
+      }
+      if (estimate.automaticCount == 0) {
+        throw StateError('Billing requires at least one participant');
+      }
+      if (estimate.billingCount != estimate.automaticCount) {
+        throw StateError('Billing count must match the eligible participants');
+      }
+
+      final difference = estimate.adjustmentDifference!;
+      final adjustedTotal = BigInt.from(estimate.total) + difference;
+      await _db
+          .into(_db.billingSnapshots)
+          .insert(
+            BillingSnapshotsCompanion.insert(
+              sessionId: sessionId,
+              finalizedAt: now.millisecondsSinceEpoch,
+              courtTotal: estimate.courtTotal,
+              shuttleTotal: estimate.shuttleTotal,
+              expenseTotal: estimate.total,
+              billingCount: estimate.billingCount,
+              billingCountOverride: Value(estimate.billingCountOverride),
+              adjustedTotalCentavos: adjustedTotal.toString(),
+              shortfallCentavos:
+                  (difference.isNegative ? -difference : BigInt.zero)
+                      .toString(),
+              surplusCentavos:
+                  (difference.isNegative ? BigInt.zero : difference).toString(),
+              duesJson: jsonEncode([
+                for (final due in estimate.billingParticipants)
+                  {
+                    'membershipId': due.membershipId,
+                    'playerName': due.playerName,
+                    'policy': due.policy.name,
+                    'customCentavos': due.customCentavos,
+                    'baseCentavos': due.baseCentavos!,
+                    'adjustedCentavos': due.adjustedCentavos!,
+                  },
+              ]),
+            ),
+          );
+    },
+  );
 
   Future<DraftExpenses?> _readDraftExpenses(String sessionId) async {
     final draft = await _readDraftExpenseRow(sessionId);

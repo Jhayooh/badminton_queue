@@ -141,6 +141,106 @@ void main() {
   late CourtQueueDatabase db;
   late SessionRepository repo;
 
+  Future<void> finalize(SessionRepository repo, String cmdId) =>
+      repo.finalizeBilling(cmdId: cmdId, sessionId: 'session', now: _now);
+
+  test(
+    'v13 migration preserves inputs and finalized billing survives reopening',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('billing_snapshot_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/courtqueue.sqlite');
+      Future<void> open(
+        Future<void> Function(CourtQueueDatabase, SessionRepository) action,
+      ) async {
+        final database = CourtQueueDatabase(NativeDatabase(file));
+        try {
+          await action(database, SessionRepository(database));
+        } finally {
+          await database.close();
+        }
+      }
+
+      await open((db, repo) async {
+        await _createSession(repo, 'session');
+        for (final id in ['c', 'b', 'a']) {
+          await _addMember(db, repo, id);
+        }
+        await _addMember(db, repo, 'expected', attended: false);
+        await repo.setPlayerStatus(
+          cmdId: 'departed-a',
+          sessionId: 'session',
+          membershipId: 'a',
+          status: AttendanceStatus.departed,
+          now: _now,
+        );
+        await _replace(
+          repo,
+          'draft',
+          const DraftExpenses.combined(
+            rentalCentavos: 96,
+            shuttleUnitPriceCentavos: 2,
+            shuttleQuantity: 2,
+          ),
+        );
+        await _override(repo, 'count', 3);
+        await _policy(repo, 'waive', EarlyLeaverPolicy.waive, member: 'b');
+        await _policy(
+          repo,
+          'custom',
+          EarlyLeaverPolicy.custom,
+          member: 'c',
+          amount: 7,
+        );
+        await db.customStatement('DROP TABLE billing_snapshots');
+        await db.customStatement('PRAGMA user_version = 13');
+      });
+      await open((db, repo) async {
+        expect(await repo.getFinalizedBilling('session'), isNull);
+        await finalize(repo, 'draft');
+        expect(await repo.getFinalizedBilling('session'), isNull);
+        await finalize(repo, 'final');
+        await _replace(repo, 'new-draft', _combined);
+        await _override(repo, 'new-count', 4);
+        await repo.setPlayerStatus(
+          cmdId: 'arrive',
+          sessionId: 'session',
+          membershipId: 'expected',
+          status: AttendanceStatus.present,
+          now: _now,
+        );
+        await _policy(repo, 'new-policy', EarlyLeaverPolicy.full, member: 'b');
+      });
+      await open((db, repo) async {
+        await finalize(repo, 'final');
+        final snapshot = (await repo.getFinalizedBilling('session'))!;
+        expect(snapshot.finalizedAt, _now);
+        expect(snapshot.finalizedAt.isUtc, isTrue);
+        expect(snapshot.billingCount, 3);
+        expect(snapshot.billingCountOverride, 3);
+        expect(snapshot.courtTotal, 96);
+        expect(snapshot.shuttleTotal, 4);
+        expect(snapshot.expenseTotal, 100);
+        expect(snapshot.dues.map((due) => due.membershipId), ['a', 'b', 'c']);
+        expect(snapshot.dues.map((due) => due.baseCentavos), [34, 33, 33]);
+        expect(snapshot.dues.map((due) => due.adjustedCentavos), [34, 0, 7]);
+        expect(snapshot.dues[1].policy, EarlyLeaverPolicy.waive);
+        expect(snapshot.dues[2].customCentavos, 7);
+        expect(snapshot.adjustedTotalCentavos, BigInt.from(41));
+        expect(snapshot.shortfallCentavos, BigInt.from(59));
+        expect(snapshot.surplusCentavos, BigInt.zero);
+        expect(snapshot.dues.clear, throwsUnsupportedError);
+        for (final sql in [
+          'UPDATE billing_snapshots SET expense_total = 0',
+          'DELETE FROM billing_snapshots',
+          'INSERT OR REPLACE INTO billing_snapshots SELECT * FROM billing_snapshots',
+        ]) {
+          await expectLater(db.customStatement(sql), _rentalConflict);
+        }
+      });
+    },
+  );
+
   test(
     'v12 upgrade preserves billing inputs and policies survive reopening',
     () async {
@@ -164,6 +264,7 @@ void main() {
         await _replace(repo, 'draft', _combined);
         await _override(repo, 'count', 1);
         await db.customStatement('DROP TABLE billing_members');
+        await db.customStatement('DROP TABLE billing_snapshots');
         await db.customStatement('PRAGMA user_version = 12');
       });
       await open((db, repo) async {
@@ -211,6 +312,7 @@ void main() {
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
         await database.customStatement('DROP TABLE billing_members');
+        await database.customStatement('DROP TABLE billing_snapshots');
         await database.customStatement('PRAGMA user_version = 11');
       });
       await withDatabase((database) async {
@@ -254,6 +356,81 @@ void main() {
       await _addCourt(repo, 'session', 'court-a', 1);
       await _addCourt(repo, 'session', 'court-b', 2);
     });
+
+    test(
+      'finalization validates inputs and rolls back the snapshot and command',
+      () async {
+        await expectLater(finalize(repo, 'retry'), throwsStateError);
+        await _replace(repo, 'draft', _combined);
+        await _override(repo, 'override', 1);
+        await expectLater(finalize(repo, 'retry'), throwsStateError);
+        await _addMember(db, repo, 'a');
+        await _addMember(db, repo, 'b');
+        await expectLater(finalize(repo, 'retry'), throwsStateError);
+        await _override(repo, 'override-up', 3);
+        await expectLater(finalize(repo, 'retry'), throwsStateError);
+        await _override(repo, 'override-clear', null);
+        final version = (await repo.watchSession('session').first)!.version;
+        await db.customStatement("""
+        CREATE TRIGGER reject_finalization BEFORE INSERT ON session_events
+        WHEN NEW.kind = 'finalizeBilling'
+        BEGIN SELECT RAISE(ABORT, 'reject finalization'); END
+      """);
+        await expectLater(finalize(repo, 'retry'), _rentalConflict);
+        expect(await repo.getFinalizedBilling('session'), isNull);
+        expect((await repo.watchSession('session').first)!.version, version);
+        await db.customStatement('DROP TRIGGER reject_finalization');
+        await finalize(repo, 'retry');
+        await finalize(repo, 'retry');
+        expect(
+          (await repo.watchSession('session').first)!.version,
+          version + 1,
+        );
+        expect(await repo.getFinalizedBilling('session'), isNotNull);
+      },
+    );
+
+    test(
+      'competing commands preserve a single snapshot with exact surplus',
+      () async {
+        await _addMember(db, repo, 'a');
+        await _addMember(db, repo, 'b');
+        await _replace(repo, 'draft', _combined);
+        const max = 9223372036854775807;
+        await _policy(repo, 'custom-a', EarlyLeaverPolicy.custom, amount: max);
+        await _policy(
+          repo,
+          'custom-b',
+          EarlyLeaverPolicy.custom,
+          member: 'b',
+          amount: max,
+        );
+        await finalize(repo, 'profile-a');
+        expect(await repo.getFinalizedBilling('session'), isNull);
+        final first = finalize(repo, 'first');
+        final competing = expectLater(
+          finalize(repo, 'second'),
+          throwsStateError,
+        );
+        await Future.wait([first, competing]);
+        await finalize(repo, 'first');
+        final snapshot = (await repo.getFinalizedBilling('session'))!;
+        final exactTotal = BigInt.from(max) * BigInt.two;
+        expect(snapshot.dues.map((due) => due.adjustedCentavos), [max, max]);
+        expect(snapshot.adjustedTotalCentavos, exactTotal);
+        expect(snapshot.surplusCentavos, exactTotal - BigInt.from(72000));
+        expect(snapshot.shortfallCentavos, BigInt.zero);
+        final events = await db.select(db.sessionEvents).get();
+        expect(
+          events
+              .where(
+                (event) => event.kind == SessionCommandKind.finalizeBilling,
+              )
+              .map((event) => event.cmdId),
+          ['first'],
+        );
+      },
+    );
 
     test(
       'estimates committed drafts and all ever-present shares live',
@@ -860,6 +1037,7 @@ void main() {
           );
           await _removeExpenseGuards(legacy);
           await legacy.customStatement('DROP TABLE billing_members');
+          await legacy.customStatement('DROP TABLE billing_snapshots');
           if (mixed) await _insertCourtExpense(legacy);
           await legacy.customStatement(
             'ALTER TABLE sessions DROP COLUMN billing_count_override',
@@ -934,6 +1112,7 @@ void main() {
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
         await legacy.customStatement('DROP TABLE billing_members');
+        await legacy.customStatement('DROP TABLE billing_snapshots');
         await legacy.customStatement('PRAGMA user_version = 9');
       } finally {
         await legacy.close();

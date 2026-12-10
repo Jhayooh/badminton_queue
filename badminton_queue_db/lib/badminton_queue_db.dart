@@ -275,8 +275,30 @@ class BillingMembers extends Table {
   ];
 }
 
+class BillingSnapshots extends Table {
+  TextColumn get sessionId => text().references(Sessions, #id)();
+  IntColumn get finalizedAt => integer()();
+  IntColumn get courtTotal => integer()();
+  IntColumn get shuttleTotal => integer()();
+  IntColumn get expenseTotal => integer()();
+  IntColumn get billingCount => integer()();
+  IntColumn get billingCountOverride => integer().nullable()();
+  // Several individually valid custom charges can exceed SQLite's int range.
+  TextColumn get adjustedTotalCentavos => text()();
+  TextColumn get shortfallCentavos => text()();
+  TextColumn get surplusCentavos => text()();
+  TextColumn get duesJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sessionId};
+}
+
 @DriftDatabase(
-  include: {'src/rental_guards.drift', 'src/match_assignment_guards.drift'},
+  include: {
+    'src/rental_guards.drift',
+    'src/match_assignment_guards.drift',
+    'src/billing_snapshot_guards.drift',
+  },
   tables: [
     Players,
     PlayerProfileCommands,
@@ -292,13 +314,14 @@ class BillingMembers extends Table {
     SessionExpenses,
     CourtExpenses,
     BillingMembers,
+    BillingSnapshots,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -413,6 +436,12 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.addColumn(sessions, sessions.billingCountOverride);
       }
       if (from < 13) await migrator.createTable(billingMembers);
+      if (from < 14) {
+        await migrator.createTable(billingSnapshots);
+        await migrator.createTrigger(billingSnapshotRejectReplacement);
+        await migrator.createTrigger(billingSnapshotRejectUpdate);
+        await migrator.createTrigger(billingSnapshotRejectDelete);
+      }
     }),
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');

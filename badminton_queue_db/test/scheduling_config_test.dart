@@ -43,6 +43,8 @@ void main() {
         await legacy.customStatement('DROP TABLE scheduling_config');
         await legacy.customStatement('DROP TABLE court_expenses');
         await legacy.customStatement('DROP TABLE session_expenses');
+        await legacy.customStatement('DROP TABLE billing_members');
+        await legacy.customStatement('DROP TABLE billing_snapshots');
         await legacy.customStatement(
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
@@ -97,6 +99,8 @@ void main() {
         );
         await legacy.customStatement('DROP TABLE court_expenses');
         await legacy.customStatement('DROP TABLE session_expenses');
+        await legacy.customStatement('DROP TABLE billing_members');
+        await legacy.customStatement('DROP TABLE billing_snapshots');
         await legacy.customStatement(
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
