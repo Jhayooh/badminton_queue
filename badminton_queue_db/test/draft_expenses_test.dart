@@ -5,6 +5,36 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 
 final _now = DateTime.utc(2026);
+final _rentalConflict = throwsA(
+  isA<SqliteException>().having(
+    (error) => error.extendedResultCode,
+    'extendedResultCode',
+    1811, // SQLITE_CONSTRAINT_TRIGGER
+  ),
+);
+
+class _V10Database extends CourtQueueDatabase {
+  _V10Database(super.executor);
+
+  @override
+  int get schemaVersion => 10;
+}
+
+Future<void> _removeExpenseGuards(CourtQueueDatabase db) async {
+  for (final trigger in [
+    db.courtExpensePerCourtInsert,
+    db.courtExpensePerCourtUpdate,
+    db.sessionExpenseCombinedInsert,
+    db.sessionExpenseCombinedUpdate,
+  ]) {
+    await db.customStatement('DROP TRIGGER ${trigger.entityName}');
+  }
+}
+
+Future<void> _insertCourtExpense(CourtQueueDatabase db) => db.customStatement(
+  "INSERT INTO court_expenses VALUES ('session', 'court-a', 10000)",
+);
+
 const _combined = DraftExpenses.combined(
   rentalCentavos: 45000,
   shuttleUnitPriceCentavos: 9000,
@@ -153,6 +183,82 @@ void main() {
     });
 
     test(
+      'SQLite rejects inserting or moving a court charge into combined mode',
+      () async {
+        await _replace(repo, 'combined', _combined);
+        await _createSession(repo, 'other');
+        await _addCourt(repo, 'other', 'foreign', 1);
+        await repo.replaceDraftExpenses(
+          cmdId: 'other-draft',
+          sessionId: 'other',
+          draft: _perCourt({'foreign': 22000}),
+          now: _now,
+        );
+
+        await expectLater(_insertCourtExpense(db), _rentalConflict);
+        await expectLater(
+          db.customStatement("""
+          UPDATE court_expenses SET session_id = 'session', court_id = 'court-a'
+          WHERE session_id = 'other'
+        """),
+          _rentalConflict,
+        );
+        final court = await db.select(db.courtExpenses).getSingle();
+        expect(court.sessionId, 'other');
+        expect(court.courtId, 'foreign');
+        expect(court.rentalCentavos, 22000);
+      },
+    );
+
+    test(
+      'SQLite rejects updating or replacing a parent with existing court charges',
+      () async {
+        await _replace(repo, 'per-court', _perCourt({'court-a': 10000}));
+        await expectLater(
+          db.customStatement("""
+          UPDATE session_expenses SET combined_rental_centavos = 0
+          WHERE session_id = 'session'
+        """),
+          _rentalConflict,
+        );
+        await expectLater(
+          db.customStatement("""
+          INSERT OR REPLACE INTO session_expenses VALUES ('session', 0, 0, 0)
+        """),
+          _rentalConflict,
+        );
+        final draft = (await repo.getDraftExpenses('session'))!;
+        expect(draft.combinedRentalCentavos, isNull);
+        expect(draft.courtRentalCentavos, {'court-a': 10000});
+      },
+    );
+
+    test('repository surfaces mixed drafts on read and replacement', () async {
+      await _replace(repo, 'combined', _combined);
+      await _removeExpenseGuards(db);
+      await _insertCourtExpense(db);
+
+      await expectLater(repo.getDraftExpenses('session'), throwsStateError);
+      await expectLater(
+        _replace(repo, 'replace', _perCourt({})),
+        throwsStateError,
+      );
+      expect(
+        (await db.select(db.sessionExpenses).getSingle())
+            .combinedRentalCentavos,
+        45000,
+      );
+      expect(
+        (await db.select(db.courtExpenses).getSingle()).rentalCentavos,
+        10000,
+      );
+      expect(
+        (await db.select(db.appliedCommands).get()).map((row) => row.cmdId),
+        isNot(contains('replace')),
+      );
+    });
+
+    test(
       'rejects foreign courts, unknown courts and negative inputs',
       () async {
         await _createSession(repo, 'other');
@@ -217,6 +323,78 @@ void main() {
       },
     );
   });
+
+  for (final mixed in [false, true]) {
+    test(
+      'upgrading v10 ${mixed ? 'rejects mixed drafts' : 'preserves valid drafts'}',
+      () async {
+        final dir = await Directory.systemTemp.createTemp(
+          'draft_expenses_v10_',
+        );
+        addTearDown(() => dir.delete(recursive: true));
+        final file = File('${dir.path}/courtqueue.sqlite');
+        final legacy = _V10Database(NativeDatabase(file));
+        try {
+          final repo = SessionRepository(legacy);
+          await _createSession(repo, 'session');
+          await _addCourt(repo, 'session', 'court-a', 1);
+          await _replace(
+            repo,
+            'draft',
+            mixed ? _combined : _perCourt({'court-a': 10000}),
+          );
+          await _removeExpenseGuards(legacy);
+          if (mixed) await _insertCourtExpense(legacy);
+        } finally {
+          await legacy.close();
+        }
+
+        final upgraded = CourtQueueDatabase(NativeDatabase(file));
+        try {
+          final repo = SessionRepository(upgraded);
+          if (mixed) {
+            await expectLater(
+              repo.getDraftExpenses('session'),
+              throwsStateError,
+            );
+          } else {
+            await _replace(repo, 'draft', _combined);
+            expect(
+              (await repo.getDraftExpenses('session'))!.courtRentalCentavos,
+              {'court-a': 10000},
+            );
+            await expectLater(
+              upgraded.customStatement(
+                'UPDATE session_expenses SET combined_rental_centavos = 0',
+              ),
+              _rentalConflict,
+            );
+            await _replace(repo, 'switch', _combined);
+            await expectLater(_insertCourtExpense(upgraded), _rentalConflict);
+          }
+        } finally {
+          await upgraded.close();
+        }
+
+        if (mixed) {
+          final reopened = _V10Database(NativeDatabase(file));
+          addTearDown(reopened.close);
+          final parent = await reopened
+              .select(reopened.sessionExpenses)
+              .getSingle();
+          final child = await reopened
+              .select(reopened.courtExpenses)
+              .getSingle();
+          expect(parent.combinedRentalCentavos, 45000);
+          expect(child.rentalCentavos, 10000);
+          final version = await reopened
+              .customSelect('PRAGMA user_version')
+              .getSingle();
+          expect(version.read<int>('user_version'), 10);
+        }
+      },
+    );
+  }
 
   test(
     'upgrades a v9 file and retains data and command replay across reopen',

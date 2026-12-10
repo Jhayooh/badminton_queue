@@ -26,9 +26,7 @@ class SessionRepository {
   Future<DraftExpenses?> getDraftExpenses(String sessionId) =>
       _db.transaction(() async {
         if (await _session(sessionId).getSingleOrNull() == null) return null;
-        final draft = await (_db.select(
-          _db.sessionExpenses,
-        )..where((row) => row.sessionId.equals(sessionId))).getSingleOrNull();
+        final draft = await _readDraftExpenseRow(sessionId);
         if (draft == null) return null;
         final combined = draft.combinedRentalCentavos;
         if (combined != null) {
@@ -50,6 +48,25 @@ class SessionRepository {
         );
       });
 
+  Future<SessionExpense?> _readDraftExpenseRow(String sessionId) async {
+    final draft = await (_db.select(
+      _db.sessionExpenses,
+    )..where((row) => row.sessionId.equals(sessionId))).getSingleOrNull();
+    if (draft?.combinedRentalCentavos != null) {
+      final court =
+          await (_db.select(_db.courtExpenses)
+                ..where((row) => row.sessionId.equals(sessionId))
+                ..limit(1))
+              .getSingleOrNull();
+      if (court != null) {
+        throw StateError(
+          'Session $sessionId has both combined and per-court rental',
+        );
+      }
+    }
+    return draft;
+  }
+
   Future<void> replaceDraftExpenses({
     required String cmdId,
     required String sessionId,
@@ -61,6 +78,7 @@ class SessionRepository {
     SessionCommandKind.replaceDraftExpenses,
     now,
     () async {
+      await _readDraftExpenseRow(sessionId);
       final rentals = draft.courtRentalCentavos;
       if ((draft.combinedRentalCentavos ?? 0) < 0 ||
           draft.shuttleUnitPriceCentavos < 0 ||

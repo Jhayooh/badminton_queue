@@ -1,0 +1,40 @@
+import '../badminton_queue_db.dart';
+
+CREATE TRIGGER court_expense_per_court_insert
+BEFORE INSERT ON court_expenses
+WHEN EXISTS (
+  SELECT 1 FROM session_expenses
+  WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Combined rental cannot coexist with court expenses');
+END;
+
+CREATE TRIGGER court_expense_per_court_update
+BEFORE UPDATE ON court_expenses
+WHEN EXISTS (
+  SELECT 1 FROM session_expenses
+  WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Combined rental cannot coexist with court expenses');
+END;
+
+-- INSERT also covers INSERT OR REPLACE on an existing parent.
+CREATE TRIGGER session_expense_combined_insert
+BEFORE INSERT ON session_expenses
+WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (
+  SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Combined rental cannot coexist with court expenses');
+END;
+
+CREATE TRIGGER session_expense_combined_update
+BEFORE UPDATE OF session_id, combined_rental_centavos ON session_expenses
+WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (
+  SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Combined rental cannot coexist with court expenses');
+END;

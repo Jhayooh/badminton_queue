@@ -5068,6 +5068,22 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     'one_locked_assignment_per_player_session',
     'CREATE UNIQUE INDEX one_locked_assignment_per_player_session ON match_players (player_session_id) WHERE is_locked = 1',
   );
+  late final Trigger courtExpensePerCourtInsert = Trigger(
+    'CREATE TRIGGER court_expense_per_court_insert BEFORE INSERT ON court_expenses WHEN EXISTS (SELECT 1 FROM session_expenses WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'court_expense_per_court_insert',
+  );
+  late final Trigger courtExpensePerCourtUpdate = Trigger(
+    'CREATE TRIGGER court_expense_per_court_update BEFORE UPDATE ON court_expenses WHEN EXISTS (SELECT 1 FROM session_expenses WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'court_expense_per_court_update',
+  );
+  late final Trigger sessionExpenseCombinedInsert = Trigger(
+    'CREATE TRIGGER session_expense_combined_insert BEFORE INSERT ON session_expenses WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'session_expense_combined_insert',
+  );
+  late final Trigger sessionExpenseCombinedUpdate = Trigger(
+    'CREATE TRIGGER session_expense_combined_update BEFORE UPDATE OF session_id, combined_rental_centavos ON session_expenses WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'session_expense_combined_update',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5094,6 +5110,10 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     courtExpenses,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
+    courtExpensePerCourtInsert,
+    courtExpensePerCourtUpdate,
+    sessionExpenseCombinedInsert,
+    sessionExpenseCombinedUpdate,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -5135,6 +5155,34 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'player_sessions',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'court_expenses',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'court_expenses',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'session_expenses',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'session_expenses',
         limitUpdateKind: UpdateKind.update,
       ),
       result: [],
