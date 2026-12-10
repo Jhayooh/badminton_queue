@@ -49,12 +49,28 @@ dart run build_runner build        # after any Drift schema change (db package)
 - In the PR description, paste the commands you ran and their results. If you could not run something, say so explicitly. Never claim code was tested if it was not.
 
 ## Git workflow
-- **One issue per run.** Read it with `gh issue view <n>`. Do only what it asks. Do not start other issues or the next phase.
-- Work on a branch named `issue-<n>-<short-slug>`. Never commit to `main`.
-- Small, focused commits. Open a PR with `gh pr create`; include `Closes #<n>`, a summary of what changed, the list of files changed, and the test output.
-- **NEVER merge a PR, push to `main`, or force-push.** The user reviews and merges.
-- If the issue is ambiguous, or conflicts with this file or the architecture file, stop and comment on the issue instead of guessing.
-- Do not edit `AGENTS.md` or `docs/courtqueue_architecture_context.md` unless the issue explicitly says to.
+- **One issue at a time.** Read it with `gh issue view <n>` and keep the PR within its scope. An owner instruction to pause or limit the run takes precedence over automatic progression.
+- If the issue is ambiguous or conflicts with this file or the architecture file, stop and comment on the issue. Edit AGENTS.md or docs/courtqueue_architecture_context.md only when the issue explicitly authorizes that edit. Such an issue may amend the specified rules.
+- Never commit to `main`, push directly to `main`, force-push, or bypass branch protection or checks.
+
+### Developer
+- Work on a branch named `issue-<n>-<short-slug>` and make small, focused commits. Open a PR against `main` with `gh pr create`. Include `Closes #<n>`, the change summary, the files changed, and the commands and actual results.
+- Address blocking findings and provide updated check results for the revised head. Hand off the PR for independent review. The developer must not merge the PR.
+
+### Independent reviewer/tester
+- A separate agent from the developer reviews the PR at its full head SHA. Check each linked issue acceptance criterion, the scope, and the applicable tests. Record the reviewed SHA, findings, commands and results, and the approval or blocking decision on the PR.
+- Re-review the current head after any new commit, even if GitHub still shows an earlier approval. The reviewer must not merge the PR.
+
+### Merge agent
+- A third agent, separate from the developer and reviewer, may merge eligible project PRs through GitHub. Fetch the current full head SHA and verify the PR is open, ready for review, mergeable, and targets `main`.
+- Verify that the independent approval names that exact SHA, the linked issue acceptance criteria are covered, and all blocking findings have been resolved and verified. Check GitHub's required CI checks for that SHA and require them all to pass. Pending, missing, failing, or unverifiable required checks block the merge.
+- If any gate fails or cannot be verified, record the blocker and head SHA on the PR and leave it unmerged. Wait for pending CI, return changes or conflicts to the developer, request independent review when it is missing or stale, and refer unresolved permissions or policy blockers to the owner. Repeat all gates when the blocker clears. Any new head invalidates the prior verification.
+- Use `gh pr merge <pr-number> --match-head-commit <verified-full-head-sha>` with a repository-permitted strategy flag if required. Respect branch protection and any required merge queue. If GitHub rejects the operation or the head changes, stop and verify all gates again before retrying. Confirm GitHub reports the PR as merged before progressing.
+
+### After a confirmed merge
+- Verify that the linked issue closed. If it remains open, report the discrepancy and resolve it through the normal issue workflow before advancing.
+- Recheck dependent issues and update readiness labels based on merged prerequisites. Mark an issue `ready` only when all its prerequisites are satisfied and remove stale readiness labels when prerequisites remain open. Advance to the next ready issue in the current phase within the owner's authorized scope.
+- When all work for the current phase is complete, update its status through a dedicated issue and PR under this same workflow. After that PR merges, proceed to the next documented phase unless the owner paused or narrowed work. If there is no eligible next issue, report the blocker or completed backlog.
 
 ## Conventions
 - Plain immutable classes (`final` fields, `const` constructors). No freezed yet.
@@ -65,10 +81,10 @@ dart run build_runner build        # after any Drift schema change (db package)
 - Keep code compact and preserve working code (no unnecessary rewrites). Explain major architectural decisions in the PR before or while changing them.
 
 ## Definition of done
-Acceptance criteria in the issue are met; analyze is clean; tests pass and cover the new behavior; no new dependencies; no hard rule violated; PR opened, not merged.
+Developer handoff requires acceptance criteria to be met, applicable analysis and tests to pass, new behavior to have test coverage, and repository rules to be followed. Issue completion requires a confirmed merge by the separate merge agent and verified issue closure.
 
 ## Phases
-Work **one phase at a time**. Do not start a later phase's work until the user approves. Update the Status column only when the issue says to.
+Work **one phase at a time**. Update the Status column through the phase-completion issue and PR, then follow the post-merge progression rules above.
 
 | Phase | Scope | Status |
 |---|---|---|
