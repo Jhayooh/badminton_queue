@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sessions/domain/session_providers.dart';
+import 'manual_match.dart';
 
 final liveMatchClockProvider = Provider<DateTime Function()>(
   (ref) =>
@@ -80,10 +81,18 @@ final liveMatchesProvider = Provider.autoDispose
               (match) =>
                   match.isActive ||
                   (match.status == MatchStatus.confirmed &&
-                      match.origin == MatchOrigin.manual),
+                      (match.origin == MatchOrigin.manual ||
+                          (match.courtId != null &&
+                              match.teamA.length == 2 &&
+                              match.teamB.length == 2))) ||
+                  match.isAutoSuggestion,
             )
             .toList();
         if (visible.isEmpty) return const [];
+        final suggestionOptions = visible.any((match) => match.isAutoSuggestion)
+            ? ref.watch(manualMatchOptionsProvider(sessionId))
+            : null;
+        final options = suggestionOptions?.asData?.value;
 
         DateTime? now;
         if (visible.any((match) => match.isActive)) {
@@ -112,6 +121,17 @@ final liveMatchesProvider = Provider.autoDispose
                 LiveMatchRow(
                   id: match.id,
                   isConfirmed: match.status == MatchStatus.confirmed,
+                  isSuggested: match.isAutoSuggestion,
+                  courtId: match.courtId,
+                  suggestionPreview:
+                      match.isAutoSuggestion &&
+                          options != null &&
+                          options.courts.containsKey(match.courtId) &&
+                          match.teamA.length == 2 &&
+                          match.teamB.length == 2
+                      ? options.preview(match.playerIds)
+                      : null,
+                  suggestionOptionsFailed: suggestionOptions?.hasError ?? false,
                   courtNumber: courtNumbers[match.courtId],
                   teamA: teamNames(match.teamA),
                   teamB: teamNames(match.teamB),
@@ -151,6 +171,10 @@ class LiveMatchRow {
     required this.isPaused,
     required this.expectedDuration,
     this.isConfirmed = false,
+    this.isSuggested = false,
+    this.courtId,
+    this.suggestionPreview,
+    this.suggestionOptionsFailed = false,
   });
 
   final String id;
@@ -161,6 +185,10 @@ class LiveMatchRow {
   final bool isPaused;
   final Duration expectedDuration;
   final bool isConfirmed;
+  final bool isSuggested;
+  final String? courtId;
+  final ManualMatchPreview? suggestionPreview;
+  final bool suggestionOptionsFailed;
 
   bool get isOvertime => (elapsed?.compareTo(expectedDuration) ?? -1) >= 0;
 }

@@ -32,6 +32,7 @@ enum SessionCommandKind {
   resumeMatch,
   cancelMatch,
   applySuggestions,
+  confirmSuggestion,
 }
 
 class DuplicateCourtNumberException implements Exception {

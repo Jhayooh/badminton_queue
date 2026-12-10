@@ -7,7 +7,9 @@ import '../domain/live_matches_provider.dart';
 import '../domain/match_cancellation.dart';
 import '../domain/match_completion.dart';
 import '../domain/match_start.dart';
+import '../domain/match_suggestion.dart';
 import '../domain/match_write.dart';
+import '../domain/manual_match.dart';
 import 'manual_match_screen.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
@@ -58,16 +60,19 @@ class LiveMatchesScreen extends ConsumerWidget {
               for (final match in rows)
                 ListTile(
                   key: ValueKey(match.id),
-                  trailing: TextButton(
-                    onPressed: writing.contains(match.id)
-                        ? null
-                        : () => _confirmCancellation(context, ref, match),
-                    child: Text(switch (cancelling[match.id]) {
-                      MatchCancellationStatus.pending => 'Cancelling…',
-                      MatchCancellationStatus.failed => 'Retry cancellation',
-                      null => 'Cancel match',
-                    }),
-                  ),
+                  trailing: match.isSuggested
+                      ? null
+                      : TextButton(
+                          onPressed: writing.contains(match.id)
+                              ? null
+                              : () => _confirmCancellation(context, ref, match),
+                          child: Text(switch (cancelling[match.id]) {
+                            MatchCancellationStatus.pending => 'Cancelling…',
+                            MatchCancellationStatus.failed =>
+                              'Retry cancellation',
+                            null => 'Cancel match',
+                          }),
+                        ),
                   title: Text(
                     match.courtNumber == null
                         ? 'Court unavailable'
@@ -80,7 +85,14 @@ class LiveMatchesScreen extends ConsumerWidget {
                       if (cancelling[match.id] ==
                           MatchCancellationStatus.failed)
                         const Text('Could not cancel match.'),
-                      if (match.isConfirmed) ...[
+                      if (match.isSuggested)
+                        _suggestionControls(
+                          context,
+                          ref,
+                          match,
+                          writing.contains(match.id),
+                        )
+                      else if (match.isConfirmed) ...[
                         const Text('Confirmed'),
                         if (starting[match.id] == MatchStartStatus.failed)
                           const Text('Could not start match.'),
@@ -146,6 +158,97 @@ class LiveMatchesScreen extends ConsumerWidget {
     );
   }
 
+  Widget _suggestionControls(
+    BuildContext context,
+    WidgetRef ref,
+    LiveMatchRow match,
+    bool writing,
+  ) {
+    final validation = match.suggestionPreview?.validation;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Suggested'),
+        if (match.suggestionOptionsFailed)
+          TextButton(
+            onPressed: () => ref
+                .read(manualMatchCommandsProvider.notifier)
+                .retryOptions(sessionId),
+            child: const Text('Could not check suggestion. Retry'),
+          )
+        else if (validation == null)
+          const Text('Suggestion cannot be confirmed right now.')
+        else if (validation.isForbidden || validation.needsApproval)
+          Text(validation.reason),
+        TextButton(
+          onPressed: writing || validation == null || validation.isForbidden
+              ? null
+              : () => _confirmSuggestion(
+                  context,
+                  ref,
+                  match,
+                  needsApproval: validation.needsApproval,
+                ),
+          child: Text(
+            writing
+                ? 'Confirming…'
+                : validation?.needsApproval == true
+                ? 'Review suggestion'
+                : 'Confirm suggestion',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmSuggestion(
+    BuildContext context,
+    WidgetRef ref,
+    LiveMatchRow match, {
+    required bool needsApproval,
+  }) async {
+    var approved = false;
+    if (needsApproval) {
+      approved =
+          await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Approve this lineup?'),
+              content: Text(
+                'Court ${match.courtNumber}\n${match.teamA} vs ${match.teamB}\n'
+                '${match.suggestionPreview!.validation.reason}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Approve and confirm'),
+                ),
+              ],
+            ),
+          ) ==
+          true;
+      if (!approved || !context.mounted) return;
+    }
+    try {
+      await ref
+          .read(matchSuggestionProvider.notifier)
+          .confirm(sessionId, match, approved: approved);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not confirm suggestion. Review the lineup and try again.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _confirmCancellation(
     BuildContext context,
     WidgetRef ref,
@@ -198,15 +301,12 @@ class LiveMatchesScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      final result = await ref
+      final message = await ref
           .read(matchCompletionProvider.notifier)
           .complete(sessionId, match.id);
-      if (result == MatchCompletionResult.refillFailed && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Match completed. Could not refill the court.'),
-          ),
-        );
+      if (message != null && context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (_) {
       if (!context.mounted) return;

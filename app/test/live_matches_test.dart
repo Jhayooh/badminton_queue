@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:badminton_queue_db/badminton_queue_db.dart';
@@ -184,6 +185,132 @@ Future<void> _seed(CourtQueueDatabase db) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('reviews, confirms and separately starts a refilled court', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final db = CourtQueueDatabase(NativeDatabase.memory());
+      final now = _start.add(const Duration(minutes: 1));
+      final repository = SessionRepository(db);
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWith((ref) => db),
+          liveMatchClockProvider.overrideWithValue(() => now),
+        ],
+      );
+      try {
+        await _seed(db);
+        final config = await db.select(db.schedulingConfigs).getSingle();
+        final json = jsonDecode(config.configJson) as Map<String, dynamic>;
+        final matrix = json['matrix'] as Map<String, dynamic>;
+        final rule = (matrix['rules'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .singleWhere(
+              (rule) => rule['teamA'] == '2-2' && rule['teamB'] == '2-2',
+            );
+        rule['verdict'] = 'needsApproval';
+        json['allowNeedsApproval'] = true;
+        await db
+            .update(db.schedulingConfigs)
+            .write(
+              SchedulingConfigsCompanion(configJson: Value(jsonEncode(json))),
+            );
+        await repository.completeMatch(
+          cmdId: 'complete-first',
+          sessionId: 'session',
+          matchId: 'match-1',
+          now: now,
+        );
+        await repository.refillFreedCourt(
+          sessionId: 'session',
+          completionCmdId: 'complete-first',
+          now: now,
+        );
+        final suggestion =
+            await (db.select(db.matches)..where(
+                  (row) => row.status.equalsValue(MatchStatus.suggested),
+                ))
+                .getSingle();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: LiveMatchesScreen(sessionId: 'session'),
+            ),
+          ),
+        );
+        final row = find.byKey(ValueKey(suggestion.id));
+        Finder action(String label) =>
+            find.descendant(of: row, matching: find.text(label));
+        Future<void> waitFor(Finder finder) async {
+          for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump();
+          }
+          expect(finder, findsOneWidget);
+        }
+
+        Future<void> review() async {
+          await waitFor(action('Review suggestion'));
+          await tester.tap(action('Review suggestion'));
+          await tester.pumpAndSettle();
+          expect(find.text('Approve this lineup?'), findsOneWidget);
+        }
+
+        Future<MatchRow> persisted() => (db.select(
+          db.matches,
+        )..where((row) => row.id.equals(suggestion.id))).getSingle();
+
+        await review();
+        expect(action('Court 1'), findsOneWidget);
+        expect(tester.widget(row), isA<ListTile>());
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.widgetWithText(FilledButton, 'Approve and confirm'),
+          findsOneWidget,
+        );
+        expect(action('Start match'), findsNothing);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(await persisted(), suggestion);
+
+        await db.customStatement("""
+          CREATE TRIGGER reject_confirmation BEFORE INSERT ON session_events
+          WHEN NEW.kind = 'confirmSuggestion'
+          BEGIN SELECT RAISE(ABORT, 'test write failure'); END
+        """);
+        await review();
+        await tester.tap(find.text('Approve and confirm'));
+        await tester.pumpAndSettle();
+        await waitFor(
+          find.text(
+            'Could not confirm suggestion. Review the lineup and try again.',
+          ),
+        );
+        expect(await persisted(), suggestion);
+        expect(action('Start match'), findsNothing);
+
+        await db.customStatement('DROP TRIGGER reject_confirmation');
+        await review();
+        await tester.tap(find.text('Approve and confirm'));
+        await tester.pumpAndSettle();
+        await waitFor(action('Start match'));
+        final confirmed = await persisted();
+        expect(confirmed.status, MatchStatus.confirmed);
+        expect(confirmed.actualStartAt, isNull);
+
+        await tester.tap(action('Start match'));
+        await tester.pumpAndSettle();
+        await waitFor(action('Playing'));
+        expect((await persisted()).status, MatchStatus.inProgress);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await db.close();
+      }
+    });
+  });
 
   for (final (id, status, label) in [
     ('match-1', MatchStatus.inProgress, 'Playing'),
@@ -746,6 +873,13 @@ void main() {
         now = now.add(const Duration(minutes: 2));
         await tester.pump(const Duration(seconds: 1));
         expect(onCourt('00:50 elapsed'), findsOneWidget);
+        await (db.update(
+          db.playerSessions,
+        )..where((row) => row.id.equals('1-0'))).write(
+          const PlayerSessionsCompanion(
+            status: Value(AttendanceStatus.departed),
+          ),
+        );
         await tester.tap(onCourt('Complete match'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Complete'));
@@ -754,6 +888,13 @@ void main() {
           await tester.pump();
         }
         expect(firstCourt, findsNothing);
+        final reason = find.textContaining('Court 1: Only 3 available');
+        for (var i = 0; i < 100 && reason.evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(reason, findsOneWidget);
         final completed = await persisted(firstId);
         expect(completed.status, MatchStatus.completed);
         expect(completed.actualEndAt, now.millisecondsSinceEpoch);
