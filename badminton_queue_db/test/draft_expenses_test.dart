@@ -104,6 +104,55 @@ void main() {
     });
 
     test(
+      'distinguishes zero combined rental from an empty per-court draft',
+      () async {
+        const zero = DraftExpenses.combined(
+          rentalCentavos: 0,
+          shuttleUnitPriceCentavos: 0,
+          shuttleQuantity: 0,
+        );
+        await _replace(repo, 'zero', zero);
+        expect(
+          (await repo.getDraftExpenses('session'))!.combinedRentalCentavos,
+          0,
+        );
+
+        await _replace(repo, 'empty', _perCourt({}));
+        final empty = (await repo.getDraftExpenses('session'))!;
+        expect(empty.combinedRentalCentavos, isNull);
+        expect(empty.courtRentalCentavos, isEmpty);
+      },
+    );
+
+    test('SQLite rejects a court expense owned by another session', () async {
+      await _createSession(repo, 'other');
+      await _addCourt(repo, 'other', 'foreign', 1);
+      await _replace(repo, 'draft', _perCourt({'court-a': 10000}));
+
+      await expectLater(
+        db
+            .into(db.courtExpenses)
+            .insert(
+              CourtExpensesCompanion.insert(
+                sessionId: 'session',
+                courtId: 'foreign',
+                rentalCentavos: 100,
+              ),
+            ),
+        throwsA(
+          isA<SqliteException>().having(
+            (error) => error.extendedResultCode,
+            'extendedResultCode',
+            787, // SQLITE_CONSTRAINT_FOREIGNKEY
+          ),
+        ),
+      );
+      expect((await repo.getDraftExpenses('session'))!.courtRentalCentavos, {
+        'court-a': 10000,
+      });
+    });
+
+    test(
       'rejects foreign courts, unknown courts and negative inputs',
       () async {
         await _createSession(repo, 'other');
