@@ -1,0 +1,20 @@
+import '../badminton_queue_db.dart';
+
+CREATE TRIGGER billing_snapshot_reject_replacement
+BEFORE INSERT ON billing_snapshots
+WHEN EXISTS (SELECT 1 FROM billing_snapshots WHERE session_id = NEW.session_id)
+BEGIN
+  SELECT RAISE(ABORT, 'Billing is already finalized');
+END;
+
+CREATE TRIGGER billing_snapshot_reject_update
+BEFORE UPDATE ON billing_snapshots
+BEGIN
+  SELECT RAISE(ABORT, 'Billing snapshots are immutable');
+END;
+
+CREATE TRIGGER billing_snapshot_reject_delete
+BEFORE DELETE ON billing_snapshots
+BEGIN
+  SELECT RAISE(ABORT, 'Billing snapshots are immutable');
+END;

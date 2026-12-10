@@ -36,9 +36,47 @@ enum SessionCommandKind {
   replaceDraftExpenses,
   setBillingCountOverride,
   setEarlyLeaverPolicy,
+  finalizeBilling,
 }
 
 enum EarlyLeaverPolicy { full, waive, custom }
+
+typedef FinalizedBillingDue = ({
+  String membershipId,
+  String playerName,
+  EarlyLeaverPolicy policy,
+  int? customCentavos,
+  int baseCentavos,
+  int adjustedCentavos,
+});
+
+class FinalizedBilling {
+  FinalizedBilling({
+    required this.sessionId,
+    required this.finalizedAt,
+    required this.courtTotal,
+    required this.shuttleTotal,
+    required this.expenseTotal,
+    required this.billingCount,
+    required this.billingCountOverride,
+    required this.adjustedTotalCentavos,
+    required this.shortfallCentavos,
+    required this.surplusCentavos,
+    required List<FinalizedBillingDue> dues,
+  }) : dues = List.unmodifiable(dues);
+
+  final String sessionId;
+  final DateTime finalizedAt;
+  final int courtTotal;
+  final int shuttleTotal;
+  final int expenseTotal;
+  final int billingCount;
+  final int? billingCountOverride;
+  final BigInt adjustedTotalCentavos;
+  final BigInt shortfallCentavos;
+  final BigInt surplusCentavos;
+  final List<FinalizedBillingDue> dues;
+}
 
 typedef BillingParticipant = ({
   String membershipId,
