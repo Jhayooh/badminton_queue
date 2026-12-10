@@ -298,6 +298,45 @@ void main() {
     );
 
     test(
+      'rolls back a combined-to-per-court swap when the second charge fails',
+      () async {
+        await _replace(repo, 'combined', _combined);
+        final originalSession = await repo.watchSession('session').first;
+        final perCourt = _perCourt({'court-a': 10000, 'court-b': 35000});
+        await db.customStatement("""
+          CREATE TRIGGER reject_second_court BEFORE INSERT ON court_expenses
+          WHEN NEW.court_id = 'court-b'
+          BEGIN SELECT RAISE(ABORT, 'test failure on second court'); END
+        """);
+
+        await expectLater(_replace(repo, 'swap', perCourt), _rentalConflict);
+        final original = (await repo.getDraftExpenses('session'))!;
+        expect(
+          original.combinedRentalCentavos,
+          _combined.combinedRentalCentavos,
+        );
+        expect(
+          original.shuttleUnitPriceCentavos,
+          _combined.shuttleUnitPriceCentavos,
+        );
+        expect(original.shuttleQuantity, _combined.shuttleQuantity);
+        expect(await db.select(db.courtExpenses).get(), isEmpty);
+        expect(await repo.watchSession('session').first, originalSession);
+
+        await db.customStatement('DROP TRIGGER reject_second_court');
+        await _replace(repo, 'swap', perCourt);
+        final updated = (await repo.getDraftExpenses('session'))!;
+        expect(updated.combinedRentalCentavos, isNull);
+        expect(updated.courtRentalCentavos, perCourt.courtRentalCentavos);
+        expect(
+          updated.shuttleUnitPriceCentavos,
+          perCourt.shuttleUnitPriceCentavos,
+        );
+        expect(updated.shuttleQuantity, perCourt.shuttleQuantity);
+      },
+    );
+
+    test(
       'rolls back replacement and command claim when event insert fails',
       () async {
         await _replace(repo, 'original', _perCourt({'court-a': 10000}));
