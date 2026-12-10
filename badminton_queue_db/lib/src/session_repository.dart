@@ -23,6 +23,107 @@ class SessionRepository {
   final CourtQueueDatabase _db;
   static final _random = Random.secure();
 
+  Future<DraftExpenses?> getDraftExpenses(String sessionId) =>
+      _db.transaction(() async {
+        if (await _session(sessionId).getSingleOrNull() == null) return null;
+        final draft = await _readDraftExpenseRow(sessionId);
+        if (draft == null) return null;
+        final combined = draft.combinedRentalCentavos;
+        if (combined != null) {
+          return DraftExpenses.combined(
+            rentalCentavos: combined,
+            shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
+            shuttleQuantity: draft.shuttleQuantity,
+          );
+        }
+        final courts = await (_db.select(
+          _db.courtExpenses,
+        )..where((row) => row.sessionId.equals(sessionId))).get();
+        return DraftExpenses.perCourt(
+          courtRentalCentavos: {
+            for (final court in courts) court.courtId: court.rentalCentavos,
+          },
+          shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
+          shuttleQuantity: draft.shuttleQuantity,
+        );
+      });
+
+  Future<SessionExpense?> _readDraftExpenseRow(String sessionId) async {
+    final draft = await (_db.select(
+      _db.sessionExpenses,
+    )..where((row) => row.sessionId.equals(sessionId))).getSingleOrNull();
+    if (draft?.combinedRentalCentavos != null) {
+      final court =
+          await (_db.select(_db.courtExpenses)
+                ..where((row) => row.sessionId.equals(sessionId))
+                ..limit(1))
+              .getSingleOrNull();
+      if (court != null) {
+        throw StateError(
+          'Session $sessionId has both combined and per-court rental',
+        );
+      }
+    }
+    return draft;
+  }
+
+  Future<void> replaceDraftExpenses({
+    required String cmdId,
+    required String sessionId,
+    required DraftExpenses draft,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.replaceDraftExpenses,
+    now,
+    () async {
+      await _readDraftExpenseRow(sessionId);
+      final rentals = draft.courtRentalCentavos;
+      if ((draft.combinedRentalCentavos ?? 0) < 0 ||
+          draft.shuttleUnitPriceCentavos < 0 ||
+          draft.shuttleQuantity < 0 ||
+          rentals.values.any((amount) => amount < 0)) {
+        throw ArgumentError('Expense amounts and quantity must be nonnegative');
+      }
+      if (rentals.isNotEmpty) {
+        final courts =
+            await (_db.select(_db.courts)..where(
+                  (row) =>
+                      row.sessionId.equals(sessionId) &
+                      row.id.isIn(rentals.keys),
+                ))
+                .get();
+        if (courts.length != rentals.length) {
+          throw ArgumentError('Every rental court must belong to the session');
+        }
+      }
+      await (_db.delete(
+        _db.courtExpenses,
+      )..where((row) => row.sessionId.equals(sessionId))).go();
+      await _db
+          .into(_db.sessionExpenses)
+          .insertOnConflictUpdate(
+            SessionExpensesCompanion.insert(
+              sessionId: sessionId,
+              combinedRentalCentavos: Value(draft.combinedRentalCentavos),
+              shuttleUnitPriceCentavos: draft.shuttleUnitPriceCentavos,
+              shuttleQuantity: draft.shuttleQuantity,
+            ),
+          );
+      await _db.batch((batch) {
+        batch.insertAll(_db.courtExpenses, [
+          for (final rental in rentals.entries)
+            CourtExpensesCompanion.insert(
+              sessionId: sessionId,
+              courtId: rental.key,
+              rentalCentavos: rental.value,
+            ),
+        ]);
+      });
+    },
+  );
+
   /// Refills the court recorded by a committed completion. A successful
   /// refill, including an empty plan, is idempotent for that completion.
   /// Returns the scheduler's explanation when the court has no suggestion.

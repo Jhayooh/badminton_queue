@@ -4374,6 +4374,645 @@ class SchedulingConfigsCompanion extends UpdateCompanion<SchedulingConfigRow> {
   }
 }
 
+class $SessionExpensesTable extends SessionExpenses
+    with TableInfo<$SessionExpensesTable, SessionExpense> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SessionExpensesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sessions (id)',
+    ),
+  );
+  static const VerificationMeta _combinedRentalCentavosMeta =
+      const VerificationMeta('combinedRentalCentavos');
+  @override
+  late final GeneratedColumn<int> combinedRentalCentavos = GeneratedColumn<int>(
+    'combined_rental_centavos',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _shuttleUnitPriceCentavosMeta =
+      const VerificationMeta('shuttleUnitPriceCentavos');
+  @override
+  late final GeneratedColumn<int> shuttleUnitPriceCentavos =
+      GeneratedColumn<int>(
+        'shuttle_unit_price_centavos',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _shuttleQuantityMeta = const VerificationMeta(
+    'shuttleQuantity',
+  );
+  @override
+  late final GeneratedColumn<int> shuttleQuantity = GeneratedColumn<int>(
+    'shuttle_quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    sessionId,
+    combinedRentalCentavos,
+    shuttleUnitPriceCentavos,
+    shuttleQuantity,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'session_expenses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SessionExpense> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('combined_rental_centavos')) {
+      context.handle(
+        _combinedRentalCentavosMeta,
+        combinedRentalCentavos.isAcceptableOrUnknown(
+          data['combined_rental_centavos']!,
+          _combinedRentalCentavosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('shuttle_unit_price_centavos')) {
+      context.handle(
+        _shuttleUnitPriceCentavosMeta,
+        shuttleUnitPriceCentavos.isAcceptableOrUnknown(
+          data['shuttle_unit_price_centavos']!,
+          _shuttleUnitPriceCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_shuttleUnitPriceCentavosMeta);
+    }
+    if (data.containsKey('shuttle_quantity')) {
+      context.handle(
+        _shuttleQuantityMeta,
+        shuttleQuantity.isAcceptableOrUnknown(
+          data['shuttle_quantity']!,
+          _shuttleQuantityMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_shuttleQuantityMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sessionId};
+  @override
+  SessionExpense map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SessionExpense(
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      combinedRentalCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}combined_rental_centavos'],
+      ),
+      shuttleUnitPriceCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shuttle_unit_price_centavos'],
+      )!,
+      shuttleQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shuttle_quantity'],
+      )!,
+    );
+  }
+
+  @override
+  $SessionExpensesTable createAlias(String alias) {
+    return $SessionExpensesTable(attachedDatabase, alias);
+  }
+}
+
+class SessionExpense extends DataClass implements Insertable<SessionExpense> {
+  final String sessionId;
+  final int? combinedRentalCentavos;
+  final int shuttleUnitPriceCentavos;
+  final int shuttleQuantity;
+  const SessionExpense({
+    required this.sessionId,
+    this.combinedRentalCentavos,
+    required this.shuttleUnitPriceCentavos,
+    required this.shuttleQuantity,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['session_id'] = Variable<String>(sessionId);
+    if (!nullToAbsent || combinedRentalCentavos != null) {
+      map['combined_rental_centavos'] = Variable<int>(combinedRentalCentavos);
+    }
+    map['shuttle_unit_price_centavos'] = Variable<int>(
+      shuttleUnitPriceCentavos,
+    );
+    map['shuttle_quantity'] = Variable<int>(shuttleQuantity);
+    return map;
+  }
+
+  SessionExpensesCompanion toCompanion(bool nullToAbsent) {
+    return SessionExpensesCompanion(
+      sessionId: Value(sessionId),
+      combinedRentalCentavos: combinedRentalCentavos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(combinedRentalCentavos),
+      shuttleUnitPriceCentavos: Value(shuttleUnitPriceCentavos),
+      shuttleQuantity: Value(shuttleQuantity),
+    );
+  }
+
+  factory SessionExpense.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SessionExpense(
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      combinedRentalCentavos: serializer.fromJson<int?>(
+        json['combinedRentalCentavos'],
+      ),
+      shuttleUnitPriceCentavos: serializer.fromJson<int>(
+        json['shuttleUnitPriceCentavos'],
+      ),
+      shuttleQuantity: serializer.fromJson<int>(json['shuttleQuantity']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sessionId': serializer.toJson<String>(sessionId),
+      'combinedRentalCentavos': serializer.toJson<int?>(combinedRentalCentavos),
+      'shuttleUnitPriceCentavos': serializer.toJson<int>(
+        shuttleUnitPriceCentavos,
+      ),
+      'shuttleQuantity': serializer.toJson<int>(shuttleQuantity),
+    };
+  }
+
+  SessionExpense copyWith({
+    String? sessionId,
+    Value<int?> combinedRentalCentavos = const Value.absent(),
+    int? shuttleUnitPriceCentavos,
+    int? shuttleQuantity,
+  }) => SessionExpense(
+    sessionId: sessionId ?? this.sessionId,
+    combinedRentalCentavos: combinedRentalCentavos.present
+        ? combinedRentalCentavos.value
+        : this.combinedRentalCentavos,
+    shuttleUnitPriceCentavos:
+        shuttleUnitPriceCentavos ?? this.shuttleUnitPriceCentavos,
+    shuttleQuantity: shuttleQuantity ?? this.shuttleQuantity,
+  );
+  SessionExpense copyWithCompanion(SessionExpensesCompanion data) {
+    return SessionExpense(
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      combinedRentalCentavos: data.combinedRentalCentavos.present
+          ? data.combinedRentalCentavos.value
+          : this.combinedRentalCentavos,
+      shuttleUnitPriceCentavos: data.shuttleUnitPriceCentavos.present
+          ? data.shuttleUnitPriceCentavos.value
+          : this.shuttleUnitPriceCentavos,
+      shuttleQuantity: data.shuttleQuantity.present
+          ? data.shuttleQuantity.value
+          : this.shuttleQuantity,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionExpense(')
+          ..write('sessionId: $sessionId, ')
+          ..write('combinedRentalCentavos: $combinedRentalCentavos, ')
+          ..write('shuttleUnitPriceCentavos: $shuttleUnitPriceCentavos, ')
+          ..write('shuttleQuantity: $shuttleQuantity')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    sessionId,
+    combinedRentalCentavos,
+    shuttleUnitPriceCentavos,
+    shuttleQuantity,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SessionExpense &&
+          other.sessionId == this.sessionId &&
+          other.combinedRentalCentavos == this.combinedRentalCentavos &&
+          other.shuttleUnitPriceCentavos == this.shuttleUnitPriceCentavos &&
+          other.shuttleQuantity == this.shuttleQuantity);
+}
+
+class SessionExpensesCompanion extends UpdateCompanion<SessionExpense> {
+  final Value<String> sessionId;
+  final Value<int?> combinedRentalCentavos;
+  final Value<int> shuttleUnitPriceCentavos;
+  final Value<int> shuttleQuantity;
+  final Value<int> rowid;
+  const SessionExpensesCompanion({
+    this.sessionId = const Value.absent(),
+    this.combinedRentalCentavos = const Value.absent(),
+    this.shuttleUnitPriceCentavos = const Value.absent(),
+    this.shuttleQuantity = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SessionExpensesCompanion.insert({
+    required String sessionId,
+    this.combinedRentalCentavos = const Value.absent(),
+    required int shuttleUnitPriceCentavos,
+    required int shuttleQuantity,
+    this.rowid = const Value.absent(),
+  }) : sessionId = Value(sessionId),
+       shuttleUnitPriceCentavos = Value(shuttleUnitPriceCentavos),
+       shuttleQuantity = Value(shuttleQuantity);
+  static Insertable<SessionExpense> custom({
+    Expression<String>? sessionId,
+    Expression<int>? combinedRentalCentavos,
+    Expression<int>? shuttleUnitPriceCentavos,
+    Expression<int>? shuttleQuantity,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sessionId != null) 'session_id': sessionId,
+      if (combinedRentalCentavos != null)
+        'combined_rental_centavos': combinedRentalCentavos,
+      if (shuttleUnitPriceCentavos != null)
+        'shuttle_unit_price_centavos': shuttleUnitPriceCentavos,
+      if (shuttleQuantity != null) 'shuttle_quantity': shuttleQuantity,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SessionExpensesCompanion copyWith({
+    Value<String>? sessionId,
+    Value<int?>? combinedRentalCentavos,
+    Value<int>? shuttleUnitPriceCentavos,
+    Value<int>? shuttleQuantity,
+    Value<int>? rowid,
+  }) {
+    return SessionExpensesCompanion(
+      sessionId: sessionId ?? this.sessionId,
+      combinedRentalCentavos:
+          combinedRentalCentavos ?? this.combinedRentalCentavos,
+      shuttleUnitPriceCentavos:
+          shuttleUnitPriceCentavos ?? this.shuttleUnitPriceCentavos,
+      shuttleQuantity: shuttleQuantity ?? this.shuttleQuantity,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (combinedRentalCentavos.present) {
+      map['combined_rental_centavos'] = Variable<int>(
+        combinedRentalCentavos.value,
+      );
+    }
+    if (shuttleUnitPriceCentavos.present) {
+      map['shuttle_unit_price_centavos'] = Variable<int>(
+        shuttleUnitPriceCentavos.value,
+      );
+    }
+    if (shuttleQuantity.present) {
+      map['shuttle_quantity'] = Variable<int>(shuttleQuantity.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SessionExpensesCompanion(')
+          ..write('sessionId: $sessionId, ')
+          ..write('combinedRentalCentavos: $combinedRentalCentavos, ')
+          ..write('shuttleUnitPriceCentavos: $shuttleUnitPriceCentavos, ')
+          ..write('shuttleQuantity: $shuttleQuantity, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CourtExpensesTable extends CourtExpenses
+    with TableInfo<$CourtExpensesTable, CourtExpense> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CourtExpensesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES session_expenses (session_id)',
+    ),
+  );
+  static const VerificationMeta _courtIdMeta = const VerificationMeta(
+    'courtId',
+  );
+  @override
+  late final GeneratedColumn<String> courtId = GeneratedColumn<String>(
+    'court_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rentalCentavosMeta = const VerificationMeta(
+    'rentalCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> rentalCentavos = GeneratedColumn<int>(
+    'rental_centavos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [sessionId, courtId, rentalCentavos];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'court_expenses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CourtExpense> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('court_id')) {
+      context.handle(
+        _courtIdMeta,
+        courtId.isAcceptableOrUnknown(data['court_id']!, _courtIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_courtIdMeta);
+    }
+    if (data.containsKey('rental_centavos')) {
+      context.handle(
+        _rentalCentavosMeta,
+        rentalCentavos.isAcceptableOrUnknown(
+          data['rental_centavos']!,
+          _rentalCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_rentalCentavosMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sessionId, courtId};
+  @override
+  CourtExpense map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CourtExpense(
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      courtId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}court_id'],
+      )!,
+      rentalCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rental_centavos'],
+      )!,
+    );
+  }
+
+  @override
+  $CourtExpensesTable createAlias(String alias) {
+    return $CourtExpensesTable(attachedDatabase, alias);
+  }
+}
+
+class CourtExpense extends DataClass implements Insertable<CourtExpense> {
+  final String sessionId;
+  final String courtId;
+  final int rentalCentavos;
+  const CourtExpense({
+    required this.sessionId,
+    required this.courtId,
+    required this.rentalCentavos,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['session_id'] = Variable<String>(sessionId);
+    map['court_id'] = Variable<String>(courtId);
+    map['rental_centavos'] = Variable<int>(rentalCentavos);
+    return map;
+  }
+
+  CourtExpensesCompanion toCompanion(bool nullToAbsent) {
+    return CourtExpensesCompanion(
+      sessionId: Value(sessionId),
+      courtId: Value(courtId),
+      rentalCentavos: Value(rentalCentavos),
+    );
+  }
+
+  factory CourtExpense.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CourtExpense(
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      courtId: serializer.fromJson<String>(json['courtId']),
+      rentalCentavos: serializer.fromJson<int>(json['rentalCentavos']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sessionId': serializer.toJson<String>(sessionId),
+      'courtId': serializer.toJson<String>(courtId),
+      'rentalCentavos': serializer.toJson<int>(rentalCentavos),
+    };
+  }
+
+  CourtExpense copyWith({
+    String? sessionId,
+    String? courtId,
+    int? rentalCentavos,
+  }) => CourtExpense(
+    sessionId: sessionId ?? this.sessionId,
+    courtId: courtId ?? this.courtId,
+    rentalCentavos: rentalCentavos ?? this.rentalCentavos,
+  );
+  CourtExpense copyWithCompanion(CourtExpensesCompanion data) {
+    return CourtExpense(
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      courtId: data.courtId.present ? data.courtId.value : this.courtId,
+      rentalCentavos: data.rentalCentavos.present
+          ? data.rentalCentavos.value
+          : this.rentalCentavos,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CourtExpense(')
+          ..write('sessionId: $sessionId, ')
+          ..write('courtId: $courtId, ')
+          ..write('rentalCentavos: $rentalCentavos')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sessionId, courtId, rentalCentavos);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CourtExpense &&
+          other.sessionId == this.sessionId &&
+          other.courtId == this.courtId &&
+          other.rentalCentavos == this.rentalCentavos);
+}
+
+class CourtExpensesCompanion extends UpdateCompanion<CourtExpense> {
+  final Value<String> sessionId;
+  final Value<String> courtId;
+  final Value<int> rentalCentavos;
+  final Value<int> rowid;
+  const CourtExpensesCompanion({
+    this.sessionId = const Value.absent(),
+    this.courtId = const Value.absent(),
+    this.rentalCentavos = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CourtExpensesCompanion.insert({
+    required String sessionId,
+    required String courtId,
+    required int rentalCentavos,
+    this.rowid = const Value.absent(),
+  }) : sessionId = Value(sessionId),
+       courtId = Value(courtId),
+       rentalCentavos = Value(rentalCentavos);
+  static Insertable<CourtExpense> custom({
+    Expression<String>? sessionId,
+    Expression<String>? courtId,
+    Expression<int>? rentalCentavos,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sessionId != null) 'session_id': sessionId,
+      if (courtId != null) 'court_id': courtId,
+      if (rentalCentavos != null) 'rental_centavos': rentalCentavos,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CourtExpensesCompanion copyWith({
+    Value<String>? sessionId,
+    Value<String>? courtId,
+    Value<int>? rentalCentavos,
+    Value<int>? rowid,
+  }) {
+    return CourtExpensesCompanion(
+      sessionId: sessionId ?? this.sessionId,
+      courtId: courtId ?? this.courtId,
+      rentalCentavos: rentalCentavos ?? this.rentalCentavos,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (courtId.present) {
+      map['court_id'] = Variable<String>(courtId.value);
+    }
+    if (rentalCentavos.present) {
+      map['rental_centavos'] = Variable<int>(rentalCentavos.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CourtExpensesCompanion(')
+          ..write('sessionId: $sessionId, ')
+          ..write('courtId: $courtId, ')
+          ..write('rentalCentavos: $rentalCentavos, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
@@ -4417,6 +5056,10 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
       $PlayerGameHistoryTable(this);
   late final $SchedulingConfigsTable schedulingConfigs =
       $SchedulingConfigsTable(this);
+  late final $SessionExpensesTable sessionExpenses = $SessionExpensesTable(
+    this,
+  );
+  late final $CourtExpensesTable courtExpenses = $CourtExpensesTable(this);
   late final Index oneInProgressMatchPerCourt = Index(
     'one_in_progress_match_per_court',
     'CREATE UNIQUE INDEX one_in_progress_match_per_court ON matches (court_id) WHERE status = \'in_progress\'',
@@ -4424,6 +5067,22 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   late final Index oneLockedAssignmentPerPlayerSession = Index(
     'one_locked_assignment_per_player_session',
     'CREATE UNIQUE INDEX one_locked_assignment_per_player_session ON match_players (player_session_id) WHERE is_locked = 1',
+  );
+  late final Trigger courtExpensePerCourtInsert = Trigger(
+    'CREATE TRIGGER court_expense_per_court_insert BEFORE INSERT ON court_expenses WHEN EXISTS (SELECT 1 FROM session_expenses WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'court_expense_per_court_insert',
+  );
+  late final Trigger courtExpensePerCourtUpdate = Trigger(
+    'CREATE TRIGGER court_expense_per_court_update BEFORE UPDATE ON court_expenses WHEN EXISTS (SELECT 1 FROM session_expenses WHERE session_id = NEW.session_id AND combined_rental_centavos IS NOT NULL) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'court_expense_per_court_update',
+  );
+  late final Trigger sessionExpenseCombinedInsert = Trigger(
+    'CREATE TRIGGER session_expense_combined_insert BEFORE INSERT ON session_expenses WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'session_expense_combined_insert',
+  );
+  late final Trigger sessionExpenseCombinedUpdate = Trigger(
+    'CREATE TRIGGER session_expense_combined_update BEFORE UPDATE OF session_id, combined_rental_centavos ON session_expenses WHEN NEW.combined_rental_centavos IS NOT NULL AND EXISTS (SELECT 1 FROM court_expenses WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Combined rental cannot coexist with court expenses\');END',
+    'session_expense_combined_update',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -4447,8 +5106,14 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     sessionEvents,
     playerGameHistory,
     schedulingConfigs,
+    sessionExpenses,
+    courtExpenses,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
+    courtExpensePerCourtInsert,
+    courtExpensePerCourtUpdate,
+    sessionExpenseCombinedInsert,
+    sessionExpenseCombinedUpdate,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4490,6 +5155,34 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'player_sessions',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'court_expenses',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'court_expenses',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'session_expenses',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'session_expenses',
         limitUpdateKind: UpdateKind.update,
       ),
       result: [],
@@ -4621,6 +5314,27 @@ final class $$SessionsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _schedulingConfigsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SessionExpensesTable, List<SessionExpense>>
+  _sessionExpensesRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.sessionExpenses,
+        aliasName: 'sessions__id__session_expenses__session_id',
+      );
+
+  $$SessionExpensesTableProcessedTableManager get sessionExpensesRefs {
+    final manager = $$SessionExpensesTableTableManager(
+      $_db,
+      $_db.sessionExpenses,
+    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _sessionExpensesRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -4804,6 +5518,31 @@ class $$SessionsTableFilterComposer
           }) => $$SchedulingConfigsTableFilterComposer(
             $db: $db,
             $table: $db.schedulingConfigs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sessionExpensesRefs(
+    Expression<bool> Function($$SessionExpensesTableFilterComposer f) f,
+  ) {
+    final $$SessionExpensesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sessionExpenses,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionExpensesTableFilterComposer(
+            $db: $db,
+            $table: $db.sessionExpenses,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5048,6 +5787,31 @@ class $$SessionsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> sessionExpensesRefs<T extends Object>(
+    Expression<T> Function($$SessionExpensesTableAnnotationComposer a) f,
+  ) {
+    final $$SessionExpensesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sessionExpenses,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionExpensesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessionExpenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SessionsTableTableManager
@@ -5069,6 +5833,7 @@ class $$SessionsTableTableManager
             bool playerSessionsRefs,
             bool sessionEventsRefs,
             bool schedulingConfigsRefs,
+            bool sessionExpensesRefs,
           })
         > {
   $$SessionsTableTableManager(_$CourtQueueDatabase db, $SessionsTable table)
@@ -5149,6 +5914,7 @@ class $$SessionsTableTableManager
                 playerSessionsRefs = false,
                 sessionEventsRefs = false,
                 schedulingConfigsRefs = false,
+                sessionExpensesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -5158,6 +5924,7 @@ class $$SessionsTableTableManager
                     if (playerSessionsRefs) db.playerSessions,
                     if (sessionEventsRefs) db.sessionEvents,
                     if (schedulingConfigsRefs) db.schedulingConfigs,
+                    if (sessionExpensesRefs) db.sessionExpenses,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -5262,6 +6029,26 @@ class $$SessionsTableTableManager
                           referencedColumn: 'session_id',
                           typedResults: items,
                         ),
+                      if (sessionExpensesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Session,
+                          $SessionsTable,
+                          SessionExpense,
+                          $SessionExpensesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SessionsTableReferences
+                              ._sessionExpensesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SessionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sessionExpensesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'session_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5288,6 +6075,7 @@ typedef $$SessionsTableProcessedTableManager =
         bool playerSessionsRefs,
         bool sessionEventsRefs,
         bool schedulingConfigsRefs,
+        bool sessionExpensesRefs,
       })
     >;
 typedef $$CourtsTableCreateCompanionBuilder =
@@ -9172,6 +9960,489 @@ typedef $$SchedulingConfigsTableProcessedTableManager =
       SchedulingConfigRow,
       PrefetchHooks Function({bool sessionId})
     >;
+typedef $$SessionExpensesTableCreateCompanionBuilder =
+    SessionExpensesCompanion Function({
+      required String sessionId,
+      Value<int?> combinedRentalCentavos,
+      required int shuttleUnitPriceCentavos,
+      required int shuttleQuantity,
+      Value<int> rowid,
+    });
+typedef $$SessionExpensesTableUpdateCompanionBuilder =
+    SessionExpensesCompanion Function({
+      Value<String> sessionId,
+      Value<int?> combinedRentalCentavos,
+      Value<int> shuttleUnitPriceCentavos,
+      Value<int> shuttleQuantity,
+      Value<int> rowid,
+    });
+
+final class $$SessionExpensesTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $SessionExpensesTable,
+          SessionExpense
+        > {
+  $$SessionExpensesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SessionsTable _sessionIdTable(_$CourtQueueDatabase db) =>
+      db.sessions.createAlias('session_expenses__session_id__sessions__id');
+
+  $$SessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<String>('session_id')!;
+
+    final manager = $$SessionsTableTableManager(
+      $_db,
+      $_db.sessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SessionExpensesTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $SessionExpensesTable> {
+  $$SessionExpensesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get combinedRentalCentavos => $composableBuilder(
+    column: $table.combinedRentalCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shuttleUnitPriceCentavos => $composableBuilder(
+    column: $table.shuttleUnitPriceCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shuttleQuantity => $composableBuilder(
+    column: $table.shuttleQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SessionsTableFilterComposer get sessionId {
+    final $$SessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionExpensesTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $SessionExpensesTable> {
+  $$SessionExpensesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get combinedRentalCentavos => $composableBuilder(
+    column: $table.combinedRentalCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get shuttleUnitPriceCentavos => $composableBuilder(
+    column: $table.shuttleUnitPriceCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get shuttleQuantity => $composableBuilder(
+    column: $table.shuttleQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SessionsTableOrderingComposer get sessionId {
+    final $$SessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionExpensesTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $SessionExpensesTable> {
+  $$SessionExpensesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get combinedRentalCentavos => $composableBuilder(
+    column: $table.combinedRentalCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get shuttleUnitPriceCentavos => $composableBuilder(
+    column: $table.shuttleUnitPriceCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get shuttleQuantity => $composableBuilder(
+    column: $table.shuttleQuantity,
+    builder: (column) => column,
+  );
+
+  $$SessionsTableAnnotationComposer get sessionId {
+    final $$SessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.sessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SessionExpensesTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $SessionExpensesTable,
+          SessionExpense,
+          $$SessionExpensesTableFilterComposer,
+          $$SessionExpensesTableOrderingComposer,
+          $$SessionExpensesTableAnnotationComposer,
+          $$SessionExpensesTableCreateCompanionBuilder,
+          $$SessionExpensesTableUpdateCompanionBuilder,
+          (SessionExpense, $$SessionExpensesTableReferences),
+          SessionExpense,
+          PrefetchHooks Function({bool sessionId})
+        > {
+  $$SessionExpensesTableTableManager(
+    _$CourtQueueDatabase db,
+    $SessionExpensesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SessionExpensesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SessionExpensesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SessionExpensesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> sessionId = const Value.absent(),
+                Value<int?> combinedRentalCentavos = const Value.absent(),
+                Value<int> shuttleUnitPriceCentavos = const Value.absent(),
+                Value<int> shuttleQuantity = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SessionExpensesCompanion(
+                sessionId: sessionId,
+                combinedRentalCentavos: combinedRentalCentavos,
+                shuttleUnitPriceCentavos: shuttleUnitPriceCentavos,
+                shuttleQuantity: shuttleQuantity,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sessionId,
+                Value<int?> combinedRentalCentavos = const Value.absent(),
+                required int shuttleUnitPriceCentavos,
+                required int shuttleQuantity,
+                Value<int> rowid = const Value.absent(),
+              }) => SessionExpensesCompanion.insert(
+                sessionId: sessionId,
+                combinedRentalCentavos: combinedRentalCentavos,
+                shuttleUnitPriceCentavos: shuttleUnitPriceCentavos,
+                shuttleQuantity: shuttleQuantity,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SessionExpensesTable, SessionExpense>(table),
+                  $$SessionExpensesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({sessionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (sessionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.sessionId,
+                                referencedTable:
+                                    $$SessionExpensesTableReferences
+                                        ._sessionIdTable(db),
+                                referencedColumn:
+                                    $$SessionExpensesTableReferences
+                                        ._sessionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SessionExpensesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $SessionExpensesTable,
+      SessionExpense,
+      $$SessionExpensesTableFilterComposer,
+      $$SessionExpensesTableOrderingComposer,
+      $$SessionExpensesTableAnnotationComposer,
+      $$SessionExpensesTableCreateCompanionBuilder,
+      $$SessionExpensesTableUpdateCompanionBuilder,
+      (SessionExpense, $$SessionExpensesTableReferences),
+      SessionExpense,
+      PrefetchHooks Function({bool sessionId})
+    >;
+typedef $$CourtExpensesTableCreateCompanionBuilder =
+    CourtExpensesCompanion Function({
+      required String sessionId,
+      required String courtId,
+      required int rentalCentavos,
+      Value<int> rowid,
+    });
+typedef $$CourtExpensesTableUpdateCompanionBuilder =
+    CourtExpensesCompanion Function({
+      Value<String> sessionId,
+      Value<String> courtId,
+      Value<int> rentalCentavos,
+      Value<int> rowid,
+    });
+
+class $$CourtExpensesTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $CourtExpensesTable> {
+  $$CourtExpensesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get courtId => $composableBuilder(
+    column: $table.courtId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rentalCentavos => $composableBuilder(
+    column: $table.rentalCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CourtExpensesTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $CourtExpensesTable> {
+  $$CourtExpensesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get courtId => $composableBuilder(
+    column: $table.courtId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rentalCentavos => $composableBuilder(
+    column: $table.rentalCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CourtExpensesTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $CourtExpensesTable> {
+  $$CourtExpensesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get courtId =>
+      $composableBuilder(column: $table.courtId, builder: (column) => column);
+
+  GeneratedColumn<int> get rentalCentavos => $composableBuilder(
+    column: $table.rentalCentavos,
+    builder: (column) => column,
+  );
+}
+
+class $$CourtExpensesTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $CourtExpensesTable,
+          CourtExpense,
+          $$CourtExpensesTableFilterComposer,
+          $$CourtExpensesTableOrderingComposer,
+          $$CourtExpensesTableAnnotationComposer,
+          $$CourtExpensesTableCreateCompanionBuilder,
+          $$CourtExpensesTableUpdateCompanionBuilder,
+          (
+            CourtExpense,
+            BaseReferences<
+              _$CourtQueueDatabase,
+              $CourtExpensesTable,
+              CourtExpense
+            >,
+          ),
+          CourtExpense,
+          PrefetchHooks Function()
+        > {
+  $$CourtExpensesTableTableManager(
+    _$CourtQueueDatabase db,
+    $CourtExpensesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CourtExpensesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CourtExpensesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CourtExpensesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> sessionId = const Value.absent(),
+                Value<String> courtId = const Value.absent(),
+                Value<int> rentalCentavos = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CourtExpensesCompanion(
+                sessionId: sessionId,
+                courtId: courtId,
+                rentalCentavos: rentalCentavos,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sessionId,
+                required String courtId,
+                required int rentalCentavos,
+                Value<int> rowid = const Value.absent(),
+              }) => CourtExpensesCompanion.insert(
+                sessionId: sessionId,
+                courtId: courtId,
+                rentalCentavos: rentalCentavos,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CourtExpensesTable, CourtExpense>(table),
+                  BaseReferences<
+                    _$CourtQueueDatabase,
+                    $CourtExpensesTable,
+                    CourtExpense
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CourtExpensesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $CourtExpensesTable,
+      CourtExpense,
+      $$CourtExpensesTableFilterComposer,
+      $$CourtExpensesTableOrderingComposer,
+      $$CourtExpensesTableAnnotationComposer,
+      $$CourtExpensesTableCreateCompanionBuilder,
+      $$CourtExpensesTableUpdateCompanionBuilder,
+      (
+        CourtExpense,
+        BaseReferences<_$CourtQueueDatabase, $CourtExpensesTable, CourtExpense>,
+      ),
+      CourtExpense,
+      PrefetchHooks Function()
+    >;
 
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
@@ -9198,4 +10469,8 @@ class $CourtQueueDatabaseManager {
       $$PlayerGameHistoryTableTableManager(_db, _db.playerGameHistory);
   $$SchedulingConfigsTableTableManager get schedulingConfigs =>
       $$SchedulingConfigsTableTableManager(_db, _db.schedulingConfigs);
+  $$SessionExpensesTableTableManager get sessionExpenses =>
+      $$SessionExpensesTableTableManager(_db, _db.sessionExpenses);
+  $$CourtExpensesTableTableManager get courtExpenses =>
+      $$CourtExpensesTableTableManager(_db, _db.courtExpenses);
 }

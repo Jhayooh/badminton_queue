@@ -41,6 +41,8 @@ void main() {
           'DROP TRIGGER seed_session_scheduling_config',
         );
         await legacy.customStatement('DROP TABLE scheduling_config');
+        await legacy.customStatement('DROP TABLE court_expenses');
+        await legacy.customStatement('DROP TABLE session_expenses');
         await legacy.customStatement('PRAGMA user_version = 7');
       } finally {
         await legacy.close();
@@ -90,6 +92,8 @@ void main() {
         await legacy.customStatement(
           'ALTER TABLE scheduling_config DROP COLUMN compatibility_revision',
         );
+        await legacy.customStatement('DROP TABLE court_expenses');
+        await legacy.customStatement('DROP TABLE session_expenses');
         await legacy.customStatement('PRAGMA user_version = 8');
       } finally {
         await legacy.close();
