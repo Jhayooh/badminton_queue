@@ -1,0 +1,166 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:court_queue/features/expenses/domain/expense_input.dart';
+import 'package:court_queue/features/players/domain/player_providers.dart';
+import 'package:court_queue/features/sessions/domain/session_providers.dart';
+import 'package:court_queue/main.dart';
+import 'package:drift/native.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+Finder _field(String label) => find.widgetWithText(TextFormField, label);
+
+String _value(WidgetTester tester, String label) => tester
+    .widget<EditableText>(
+      find.descendant(of: _field(label), matching: find.byType(EditableText)),
+    )
+    .controller
+    .text;
+
+Future<void> _selectMode(WidgetTester tester, String from, String to) async {
+  await _tap(tester, from);
+  await _tap(tester, to);
+}
+
+void main() {
+  test('parses and formats centavos across the SQLite integer range', () {
+    expect(parseExpenseCentavos(' 0.01 '), 1);
+    expect(parseExpenseCentavos('12.3'), 1230);
+    expect(parseExpenseCentavos('12'), 1200);
+    expect(parseExpenseCentavos('90071992547409.93'), 9007199254740993);
+    expect(parseExpenseCentavos('92233720368547758.07'), 9223372036854775807);
+    expect(formatExpenseInput(9223372036854775807), '92233720368547758.07');
+    for (final input in [
+      '',
+      '-1',
+      '+1',
+      '1.001',
+      '1e2',
+      '1,000',
+      '92233720368547758.08',
+    ]) {
+      expect(parseExpenseCentavos(input), isNull, reason: input);
+    }
+    expect(parseShuttleQuantity(' 0 '), 0);
+    for (final input in ['', '-1', '1.5', '1e2', '9223372036854775808']) {
+      expect(parseShuttleQuantity(input), isNull, reason: input);
+    }
+  });
+
+  testWidgets('validates, switches rental modes and reloads committed drafts', (
+    tester,
+  ) async {
+    final db = CourtQueueDatabase(NativeDatabase.memory());
+    final repository = SessionRepository(db);
+    final now = DateTime.utc(2026, 1, 1);
+    await tester.runAsync(() async {
+      await repository.createSession(
+        cmdId: 'seed-session',
+        sessionId: 'session',
+        details: SessionDetails(
+          name: 'Friday doubles',
+          plannedStartAt: now,
+          plannedEndAt: now.add(const Duration(hours: 2)),
+          defaultMatchDurationMinutes: 15,
+        ),
+        now: now,
+      );
+      await repository.addCourt(
+        cmdId: 'seed-court',
+        sessionId: 'session',
+        courtId: 'court',
+        number: 1,
+        now: now,
+      );
+    });
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.runAsync(db.close);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionRepositoryProvider.overrideWith((_) => repository),
+          playerRepositoryProvider.overrideWith((_) => PlayerRepository(db)),
+        ],
+        child: const CourtQueueApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Friday doubles');
+    await _tap(tester, 'Draft expenses');
+
+    const combined = 'Combined rental amount';
+    const court = 'Court 1 rental amount';
+    const price = 'Shuttlecock unit price';
+    const quantity = 'Shuttlecock quantity';
+    expect(_field(court), findsNothing);
+    await tester.enterText(_field(combined), '9.999');
+    await tester.enterText(_field(quantity), '-1');
+    await _tap(tester, 'Save');
+    expect(
+      find.text('Enter a peso amount with up to 2 decimals.'),
+      findsOneWidget,
+    );
+    expect(find.text('Enter a nonnegative whole number.'), findsOneWidget);
+    expect(await repository.getDraftExpenses('session'), isNull);
+
+    await tester.enterText(_field(combined), '123.45');
+    await tester.enterText(_field(price), '0.09');
+    await tester.enterText(_field(quantity), '2');
+    await _selectMode(tester, 'Combined rental', 'Per-court rental');
+    expect(_field(combined), findsNothing);
+    await tester.enterText(_field(court), '27.5');
+    await _selectMode(tester, 'Per-court rental', 'Combined rental');
+    expect(_value(tester, combined), '123.45');
+    await _tap(tester, 'Save');
+    expect(
+      (await repository.getDraftExpenses('session'))!.combinedRentalCentavos,
+      12345,
+    );
+
+    await _tap(tester, 'Draft expenses');
+    expect(_value(tester, combined), '123.45');
+    expect(_value(tester, price), '0.09');
+    expect(_value(tester, quantity), '2');
+    await _selectMode(tester, 'Combined rental', 'Per-court rental');
+    expect(_value(tester, court), isEmpty);
+    await tester.enterText(_field(court), '27.5');
+    await db.customStatement("""
+      CREATE TRIGGER reject_draft BEFORE INSERT ON court_expenses
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await _tap(tester, 'Save');
+    expect(
+      find.text('Could not save draft expenses. Try again.'),
+      findsOneWidget,
+    );
+    expect(_value(tester, court), '27.5');
+    expect(_value(tester, price), '0.09');
+    expect(_value(tester, quantity), '2');
+    expect(
+      (await repository.getDraftExpenses('session'))!.combinedRentalCentavos,
+      12345,
+    );
+
+    await db.customStatement('DROP TRIGGER reject_draft');
+    await _tap(tester, 'Save');
+    final draft = (await repository.getDraftExpenses('session'))!;
+    expect(draft.combinedRentalCentavos, isNull);
+    expect(draft.courtRentalCentavos, {'court': 2750});
+    expect(draft.shuttleUnitPriceCentavos, 9);
+    expect(draft.shuttleQuantity, 2);
+    await _tap(tester, 'Draft expenses');
+    expect(_field(combined), findsNothing);
+    expect(_value(tester, court), '27.50');
+    expect(_value(tester, price), '0.09');
+    expect(_value(tester, quantity), '2');
+  });
+}

@@ -1,0 +1,57 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../sessions/domain/session_providers.dart';
+import 'expense_input.dart';
+
+final draftExpensesProvider = FutureProvider.autoDispose
+    .family<DraftExpenses?, String>((ref, sessionId) async {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      return repository.getDraftExpenses(sessionId);
+    }, retry: (_, _) => null);
+
+final expenseCommandsProvider = NotifierProvider<ExpenseCommands, void>(
+  ExpenseCommands.new,
+);
+
+class ExpenseCommands extends Notifier<void> {
+  static const _uuid = Uuid();
+
+  @override
+  void build() {}
+
+  Future<void> save({
+    required String sessionId,
+    required String? combinedRental,
+    required Map<String, String> courtRentals,
+    required String shuttlePrice,
+    required String shuttleCount,
+  }) async {
+    final price = parseExpenseCentavos(shuttlePrice)!;
+    final quantity = parseShuttleQuantity(shuttleCount)!;
+    final draft = combinedRental == null
+        ? DraftExpenses.perCourt(
+            courtRentalCentavos: {
+              for (final rental in courtRentals.entries)
+                if (rental.value.trim().isNotEmpty)
+                  rental.key: parseExpenseCentavos(rental.value)!,
+            },
+            shuttleUnitPriceCentavos: price,
+            shuttleQuantity: quantity,
+          )
+        : DraftExpenses.combined(
+            rentalCentavos: parseExpenseCentavos(combinedRental)!,
+            shuttleUnitPriceCentavos: price,
+            shuttleQuantity: quantity,
+          );
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.replaceDraftExpenses(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      draft: draft,
+      now: DateTime.now().toUtc(),
+    );
+    ref.invalidate(draftExpensesProvider(sessionId));
+  }
+}
