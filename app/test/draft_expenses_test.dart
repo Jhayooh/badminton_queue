@@ -31,7 +31,7 @@ Future<void> _selectMode(WidgetTester tester, String from, String to) async {
 
 void main() {
   testWidgets(
-    'edits draft charges and shows saved policy with unassigned shares',
+    'finalizes saved charges after retry and reopens the immutable snapshot',
     (tester) async {
       final db = CourtQueueDatabase(NativeDatabase.memory());
       final repository = SessionRepository(db);
@@ -87,16 +87,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.runAsync(db.close);
       });
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sessionRepositoryProvider.overrideWith((_) => repository),
-          ],
-          child: const MaterialApp(
-            home: Scaffold(body: ExpenseEstimateDialog(sessionId: 'session')),
-          ),
+      final dialog = ProviderScope(
+        overrides: [sessionRepositoryProvider.overrideWith((_) => repository)],
+        child: const MaterialApp(
+          home: Scaffold(body: ExpenseEstimateDialog(sessionId: 'session')),
         ),
       );
+      await tester.pumpWidget(dialog);
       await tester.pumpAndSettle();
       expect(find.text('Full charge'), findsOneWidget);
       await _tap(tester, 'Edit charge for Alex');
@@ -127,6 +124,84 @@ void main() {
       expect(find.text('Custom amount: \u20b125.09'), findsOneWidget);
       expect(find.text('Alex: \u20b120.01'), findsNothing);
       expect(find.text('Adjusted charge: \u20b125.09'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Finalize billing'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await _tap(tester, 'Edit billing count');
+      await _tap(tester, 'Use automatic count');
+      await _tap(tester, 'Finalize billing');
+      await _tap(tester, 'Cancel');
+      expect(
+        await tester.runAsync(() => repository.getFinalizedBilling('session')),
+        isNull,
+      );
+
+      await tester.runAsync(
+        () => db.customStatement(
+          "CREATE TRIGGER reject_snapshot BEFORE INSERT ON billing_snapshots "
+          "BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        ),
+      );
+      await _tap(tester, 'Finalize billing');
+      await _tap(tester, 'Confirm finalization');
+      expect(find.textContaining('Could not finalize billing'), findsOneWidget);
+      expect(
+        await tester.runAsync(() => repository.getFinalizedBilling('session')),
+        isNull,
+      );
+      await tester.runAsync(
+        () => db.customStatement('DROP TRIGGER reject_snapshot'),
+      );
+      await _tap(tester, 'Retry');
+      expect(find.text('Finalized billing'), findsOneWidget);
+      expect(find.text('Alex: \u20b125.09'), findsOneWidget);
+      expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
+      expect(find.text('Finalize billing'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await repository.replaceDraftExpenses(
+          cmdId: 'later-draft',
+          sessionId: 'session',
+          now: now,
+          draft: const DraftExpenses.combined(
+            rentalCentavos: 9000,
+            shuttleUnitPriceCentavos: 0,
+            shuttleQuantity: 0,
+          ),
+        );
+        await PlayerRepository(db).createPlayer(
+          cmdId: 'later-profile',
+          player: const Player(id: 'b', name: 'Blake', skillLevel: 1),
+        );
+        await repository.addPlayer(
+          cmdId: 'later-player',
+          sessionId: 'session',
+          membershipId: 'b',
+          playerId: 'b',
+          now: now,
+        );
+        await repository.setPlayerStatus(
+          cmdId: 'later-arrival',
+          sessionId: 'session',
+          membershipId: 'b',
+          status: AttendanceStatus.present,
+          now: now,
+        );
+      });
+      await tester.pumpWidget(dialog);
+      await tester.pumpAndSettle();
+      expect(find.text('Finalized billing'), findsOneWidget);
+      expect(find.text('Total: \u20b120.01'), findsOneWidget);
+      expect(find.text('Alex: \u20b125.09'), findsOneWidget);
+      expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
+      expect(find.textContaining('Blake'), findsNothing);
     },
   );
 

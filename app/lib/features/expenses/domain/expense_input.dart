@@ -22,15 +22,29 @@ String formatExpenseInput(int centavos) =>
     '${centavos ~/ 100}.${(centavos % 100).toString().padLeft(2, '0')}';
 String? describeBillingDifference(BigInt? difference) {
   if (difference == null || difference == BigInt.zero) return null;
-  final magnitude = difference.abs();
+  final label = difference.isNegative ? 'Shortfall' : 'Surplus';
+  return '$label: ${formatBillingTotal(difference.abs())}';
+}
+
+String formatBillingTotal(BigInt centavos) {
   final hundred = BigInt.from(100);
-  final pesos = (magnitude ~/ hundred).toString().replaceAllMapped(
+  final pesos = (centavos ~/ hundred).toString().replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
     (_) => ',',
   );
-  final cents = (magnitude % hundred).toString().padLeft(2, '0');
-  final label = difference.isNegative ? 'Shortfall' : 'Surplus';
-  return '$label: \u20b1$pesos.$cents';
+  final cents = (centavos % hundred).toString().padLeft(2, '0');
+  return '\u20b1$pesos.$cents';
+}
+
+String? billingFinalizationBlocker(ExpenseEstimate estimate) {
+  if (!estimate.hasDraft) return 'Save draft expenses to finalize billing.';
+  if (estimate.automaticCount == 0) {
+    return 'At least one player must have been present to finalize billing.';
+  }
+  if (estimate.billingCount != estimate.automaticCount) {
+    return 'Match the billing count to the automatic count to finalize billing.';
+  }
+  return null;
 }
 
 extension EarlyLeaverPolicyLabel on EarlyLeaverPolicy {
