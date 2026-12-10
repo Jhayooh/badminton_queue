@@ -14,77 +14,144 @@ class ExpenseEstimateDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final snapshotProvider = finalizedBillingProvider(sessionId);
+    final billing = ref.watch(snapshotProvider);
+    return billing.when(
+      skipLoadingOnRefresh: false,
+      loading: () =>
+          _dialog(context, const Center(child: CircularProgressIndicator())),
+      error: (_, _) => _dialog(
+        context,
+        TextButton(
+          onPressed: () => ref.invalidate(snapshotProvider),
+          child: const Text('Could not load saved billing. Retry'),
+        ),
+      ),
+      data: (snapshot) => snapshot == null
+          ? _estimateDialog(context, ref)
+          : _dialog(
+              context,
+              _snapshotContent(snapshot),
+              title: 'Finalized billing',
+            ),
+    );
+  }
+
+  Widget _estimateDialog(BuildContext context, WidgetRef ref) {
     final provider = expenseEstimateProvider(sessionId);
-    return AlertDialog(
-      title: const Text('Expense estimate'),
-      scrollable: true,
-      content: ref
-          .watch(provider)
-          .when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => error is ExpenseEstimateOutOfRange
-                ? ListBody(
-                    children: [
-                      ..._billingCountControls(
-                        context,
-                        error.automaticCount,
-                        error.billingCountOverride,
-                      ),
-                      const Text(
-                        'The expense total exceeds the supported amount.',
-                      ),
-                    ],
-                  )
-                : TextButton(
-                    onPressed: () => ref.invalidate(provider),
-                    child: const Text('Could not load expense estimate. Retry'),
-                  ),
-            data: (estimate) {
-              if (estimate == null) return const Text('Session unavailable.');
-              final difference = describeBillingDifference(
-                estimate.adjustmentDifference,
-              );
-              return ListBody(
+    final estimateState = ref.watch(provider);
+    final estimate = estimateState.asData?.value;
+    return _dialog(
+      context,
+      estimateState.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => error is ExpenseEstimateOutOfRange
+            ? ListBody(
                 children: [
                   ..._billingCountControls(
                     context,
-                    estimate.automaticCount,
-                    estimate.billingCountOverride,
+                    error.automaticCount,
+                    error.billingCountOverride,
                   ),
-                  const Divider(),
-                  if (!estimate.hasDraft)
-                    const Text('No draft expenses saved.')
-                  else ...[
-                    Text('Court rental: ${formatPeso(estimate.courtTotal)}'),
-                    Text('Shuttlecocks: ${formatPeso(estimate.shuttleTotal)}'),
-                    Text('Total: ${formatPeso(estimate.total)}'),
-                    const Divider(),
-                    if (estimate.anonymousShares.isNotEmpty) ...[
-                      for (final share in estimate.anonymousShares)
-                        Text('${share.count} × ${formatPeso(share.centavos)}'),
-                      const Text(
-                        'Shares are unassigned because the counts differ.',
-                      ),
-                    ] else if (estimate.shares.isEmpty)
-                      const Text('No players have been present yet.')
-                    else
-                      Text('Billing participants: ${estimate.shares.length}'),
-                  ],
-                  for (final participant in estimate.billingParticipants)
-                    ..._policyControls(context, participant),
-                  if (difference != null) Text(difference),
+                  const Text('The expense total exceeds the supported amount.'),
                 ],
-              );
-            },
-          ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
-      ],
+              )
+            : TextButton(
+                onPressed: () => ref.invalidate(provider),
+                child: const Text('Could not load expense estimate. Retry'),
+              ),
+        data: (estimate) {
+          if (estimate == null) return const Text('Session unavailable.');
+          final difference = describeBillingDifference(
+            estimate.adjustmentDifference,
+          );
+          return ListBody(
+            children: [
+              ..._billingCountControls(
+                context,
+                estimate.automaticCount,
+                estimate.billingCountOverride,
+              ),
+              const Divider(),
+              if (!estimate.hasDraft)
+                const Text('No draft expenses saved.')
+              else ...[
+                Text('Court rental: ${formatPeso(estimate.courtTotal)}'),
+                Text('Shuttlecocks: ${formatPeso(estimate.shuttleTotal)}'),
+                Text('Total: ${formatPeso(estimate.total)}'),
+                const Divider(),
+                if (estimate.anonymousShares.isNotEmpty) ...[
+                  for (final share in estimate.anonymousShares)
+                    Text('${share.count} × ${formatPeso(share.centavos)}'),
+                  const Text(
+                    'Shares are unassigned because the counts differ.',
+                  ),
+                ] else if (estimate.shares.isEmpty)
+                  const Text('No players have been present yet.')
+                else
+                  Text('Billing participants: ${estimate.shares.length}'),
+              ],
+              for (final participant in estimate.billingParticipants)
+                ..._policyControls(context, participant),
+              if (difference != null) Text(difference),
+              if (billingFinalizationBlocker(estimate) case final blocker?)
+                Text(blocker),
+            ],
+          );
+        },
+      ),
+      finalize: estimate != null && billingFinalizationBlocker(estimate) == null
+          ? () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => _FinalizeBillingDialog(sessionId: sessionId),
+            )
+          : null,
+      showFinalize: estimate != null,
     );
   }
+
+  Widget _snapshotContent(FinalizedBilling snapshot) => ListBody(
+    children: [
+      Text('Court rental: ${formatPeso(snapshot.courtTotal)}'),
+      Text('Shuttlecocks: ${formatPeso(snapshot.shuttleTotal)}'),
+      Text('Total: ${formatPeso(snapshot.expenseTotal)}'),
+      Text('Billing participants: ${snapshot.billingCount}'),
+      if (snapshot.billingCountOverride case final override?)
+        Text('Billing count override: $override'),
+      Text('Total due: ${formatBillingTotal(snapshot.adjustedTotalCentavos)}'),
+      if (snapshot.shortfallCentavos > BigInt.zero)
+        Text('Shortfall: ${formatBillingTotal(snapshot.shortfallCentavos)}'),
+      if (snapshot.surplusCentavos > BigInt.zero)
+        Text('Surplus: ${formatBillingTotal(snapshot.surplusCentavos)}'),
+      const Divider(),
+      for (final due in snapshot.dues)
+        Text('${due.playerName}: ${formatPeso(due.adjustedCentavos)}'),
+    ],
+  );
+
+  Widget _dialog(
+    BuildContext context,
+    Widget content, {
+    String title = 'Expense estimate',
+    bool showFinalize = false,
+    VoidCallback? finalize,
+  }) => AlertDialog(
+    title: Text(title),
+    scrollable: true,
+    content: content,
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Close'),
+      ),
+      if (showFinalize)
+        FilledButton(
+          onPressed: finalize,
+          child: const Text('Finalize billing'),
+        ),
+    ],
+  );
 
   List<Widget> _policyControls(
     BuildContext context,
@@ -138,6 +205,71 @@ class ExpenseEstimateDialog extends ConsumerWidget {
       child: const Text('Edit billing count'),
     ),
   ];
+}
+
+class _FinalizeBillingDialog extends ConsumerStatefulWidget {
+  const _FinalizeBillingDialog({required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  ConsumerState<_FinalizeBillingDialog> createState() =>
+      _FinalizeBillingDialogState();
+}
+
+class _FinalizeBillingDialogState
+    extends ConsumerState<_FinalizeBillingDialog> {
+  bool _saving = false;
+  bool _failed = false;
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _failed = false;
+    });
+    try {
+      await ref
+          .read(expenseCommandsProvider.notifier)
+          .finalizeBilling(widget.sessionId);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+      }
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: const Text('Finalize billing?'),
+      content: Text(
+        _failed
+            ? 'Could not finalize billing. Retry, or cancel to check the estimate.'
+            : 'Save the current expenses and individual dues as a permanent snapshot?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(
+            _saving
+                ? 'Finalizing…'
+                : (_failed ? 'Retry' : 'Confirm finalization'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _BillingCountDialog extends ConsumerStatefulWidget {

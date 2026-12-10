@@ -17,6 +17,12 @@ final expenseEstimateProvider = StreamProvider.autoDispose
       yield* repository.watchExpenseEstimate(sessionId);
     }, retry: (_, _) => null);
 
+final finalizedBillingProvider = FutureProvider.autoDispose
+    .family<FinalizedBilling?, String>((ref, sessionId) async {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      return repository.getFinalizedBilling(sessionId);
+    }, retry: (_, _) => null);
+
 final expenseCommandsProvider = NotifierProvider<ExpenseCommands, void>(
   ExpenseCommands.new,
 );
@@ -26,6 +32,16 @@ class ExpenseCommands extends Notifier<void> {
 
   @override
   void build() {}
+
+  Future<void> finalizeBilling(String sessionId) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.finalizeBilling(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      now: DateTime.now().toUtc(),
+    );
+    ref.invalidate(finalizedBillingProvider(sessionId));
+  }
 
   Future<void> setEarlyLeaverPolicy(
     String sessionId,
