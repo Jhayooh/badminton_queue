@@ -102,19 +102,35 @@ void main() {
     test(
       'estimates committed drafts and all ever-present shares live',
       () async {
-        for (final id in ['b', 'a', 'never']) {
+        await _createSession(repo, 'other');
+        for (final id in ['b', 'a', 'never', 'foreign']) {
           await PlayerRepository(db).createPlayer(
             cmdId: 'create-$id',
             player: Player(id: id, name: id, skillLevel: 1),
           );
           await repo.addPlayer(
             cmdId: 'add-$id',
-            sessionId: 'session',
+            sessionId: id == 'foreign' ? 'other' : 'session',
             membershipId: id,
             playerId: id,
             now: _now,
           );
         }
+        await repo.setPlayerStatus(
+          cmdId: 'foreign-present',
+          sessionId: 'other',
+          membershipId: 'foreign',
+          status: AttendanceStatus.present,
+          now: _now,
+        );
+        await repo.replaceDraftExpenses(
+          cmdId: 'foreign-draft',
+          sessionId: 'other',
+          draft: _combined,
+          now: _now,
+        );
+        final foreign = (await repo.watchExpenseEstimate('other').first)!;
+        expect(foreign.shares.single.membershipId, 'foreign');
         final updates = StreamIterator(repo.watchExpenseEstimate('session'));
         addTearDown(updates.cancel);
         Future<ExpenseEstimate?> next() async {
@@ -149,6 +165,13 @@ void main() {
         expect(first.shares.single.centavos, 72000);
         final departed = await attendance('b', AttendanceStatus.departed);
         expect(departed.shares, first.shares);
+        await repo.removePlayer(
+          cmdId: 'remove-b',
+          sessionId: 'session',
+          membershipId: 'b',
+          now: _now,
+        );
+        expect((await next())!.shares, first.shares);
         final second = await attendance('a', AttendanceStatus.waiting);
         expect(second.shares.map((share) => share.membershipId), ['a', 'b']);
 

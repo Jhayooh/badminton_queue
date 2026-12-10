@@ -182,6 +182,13 @@ void main() {
     expect(combinedDraft.combinedRentalCentavos, 9223372036854775807);
     expect(await db.select(db.courtExpenses).get(), isEmpty);
 
+    await _tap(tester, 'Expense estimate');
+    expect(
+      find.text('The expense total exceeds the supported amount.'),
+      findsOneWidget,
+    );
+    await _tap(tester, 'Close');
+
     await _tap(tester, 'Draft expenses');
     expect(_field(court), findsNothing);
     expect(_value(tester, combined), maxAmount);
