@@ -1,5 +1,6 @@
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/features/expenses/domain/expense_input.dart';
+import 'package:court_queue/features/expenses/presentation/expense_estimate_dialog.dart';
 import 'package:court_queue/features/players/domain/player_providers.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
@@ -29,6 +30,106 @@ Future<void> _selectMode(WidgetTester tester, String from, String to) async {
 }
 
 void main() {
+  testWidgets(
+    'edits draft charges and shows saved policy with unassigned shares',
+    (tester) async {
+      final db = CourtQueueDatabase(NativeDatabase.memory());
+      final repository = SessionRepository(db);
+      final now = DateTime.utc(2026);
+      await tester.runAsync(() async {
+        await repository.createSession(
+          cmdId: 'session',
+          sessionId: 'session',
+          details: SessionDetails(
+            name: 'Doubles',
+            plannedStartAt: now,
+            plannedEndAt: now.add(const Duration(hours: 2)),
+            defaultMatchDurationMinutes: 15,
+          ),
+          now: now,
+        );
+        await PlayerRepository(db).createPlayer(
+          cmdId: 'profile',
+          player: const Player(id: 'a', name: 'Alex', skillLevel: 1),
+        );
+        await repository.addPlayer(
+          cmdId: 'add',
+          sessionId: 'session',
+          membershipId: 'a',
+          playerId: 'a',
+          now: now,
+        );
+        for (final status in [
+          AttendanceStatus.present,
+          AttendanceStatus.departed,
+        ]) {
+          await repository.setPlayerStatus(
+            cmdId: status.name,
+            sessionId: 'session',
+            membershipId: 'a',
+            status: status,
+            now: now,
+          );
+        }
+        await repository.replaceDraftExpenses(
+          cmdId: 'draft',
+          sessionId: 'session',
+          now: now,
+          draft: const DraftExpenses.combined(
+            rentalCentavos: 2001,
+            shuttleUnitPriceCentavos: 0,
+            shuttleQuantity: 0,
+          ),
+        );
+      });
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        await tester.runAsync(db.close);
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionRepositoryProvider.overrideWith((_) => repository),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: ExpenseEstimateDialog(sessionId: 'session')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Full charge'), findsOneWidget);
+      await _tap(tester, 'Edit charge for Alex');
+      await _selectMode(tester, 'Full charge', 'Waive');
+      await _tap(tester, 'Save charge policy');
+      expect(find.text('Alex: \u20b120.01'), findsOneWidget);
+      expect(find.text('Adjusted charge: \u20b10.00'), findsOneWidget);
+      expect(find.text('Shortfall: \u20b120.01'), findsOneWidget);
+      await _tap(tester, 'Edit charge for Alex');
+      await _selectMode(tester, 'Waive', 'Custom amount');
+      await tester.enterText(_field('Amount in pesos'), '25.001');
+      await _tap(tester, 'Save charge policy');
+      expect(
+        find.text('Enter a peso amount with up to 2 decimals.'),
+        findsOneWidget,
+      );
+      await tester.enterText(_field('Amount in pesos'), '25.09');
+      await _tap(tester, 'Save charge policy');
+      expect(find.text('Adjusted charge: \u20b125.09'), findsOneWidget);
+      expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
+      await _tap(tester, 'Edit billing count');
+      await tester.enterText(_field('Billing count'), '2');
+      await _tap(tester, 'Save override');
+      expect(
+        find.text('Shares are unassigned because the counts differ.'),
+        findsOneWidget,
+      );
+      expect(find.text('Custom amount: \u20b125.09'), findsOneWidget);
+      expect(find.text('Alex: \u20b120.01'), findsNothing);
+      expect(find.text('Adjusted charge: \u20b125.09'), findsNothing);
+    },
+  );
+
   test('parses and formats centavos across the SQLite integer range', () {
     expect(parseExpenseCentavos(' 0.01 '), 1);
     expect(parseExpenseCentavos('12.3'), 1230);

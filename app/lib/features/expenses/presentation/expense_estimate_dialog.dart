@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/expense_input.dart';
 import '../domain/expense_providers.dart';
+import 'early_leaver_policy_dialog.dart';
 
 class ExpenseEstimateDialog extends ConsumerWidget {
   const ExpenseEstimateDialog({super.key, required this.sessionId});
@@ -40,6 +41,9 @@ class ExpenseEstimateDialog extends ConsumerWidget {
                   ),
             data: (estimate) {
               if (estimate == null) return const Text('Session unavailable.');
+              final difference = describeBillingDifference(
+                estimate.adjustmentDifference,
+              );
               return ListBody(
                 children: [
                   ..._billingCountControls(
@@ -63,14 +67,12 @@ class ExpenseEstimateDialog extends ConsumerWidget {
                       ),
                     ] else if (estimate.shares.isEmpty)
                       const Text('No players have been present yet.')
-                    else ...[
+                    else
                       Text('Billing participants: ${estimate.shares.length}'),
-                      for (final share in estimate.shares)
-                        Text(
-                          '${share.playerName}: ${formatPeso(share.centavos)}',
-                        ),
-                    ],
                   ],
+                  for (final participant in estimate.billingParticipants)
+                    ..._policyControls(context, participant),
+                  if (difference != null) Text(difference),
                 ],
               );
             },
@@ -82,6 +84,41 @@ class ExpenseEstimateDialog extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  List<Widget> _policyControls(
+    BuildContext context,
+    BillingParticipant participant,
+  ) {
+    final base = participant.baseCentavos;
+    final adjusted = participant.adjustedCentavos;
+    final custom = participant.customCentavos;
+    return [
+      const Divider(),
+      Text(
+        base == null
+            ? participant.playerName
+            : '${participant.playerName}: ${formatPeso(base)}',
+      ),
+      Text(
+        custom == null
+            ? participant.policy.label
+            : '${participant.policy.label}: ${formatPeso(custom)}',
+      ),
+      if (adjusted != null && participant.policy != EarlyLeaverPolicy.full)
+        Text('Adjusted charge: ${formatPeso(adjusted)}'),
+      TextButton(
+        onPressed: () => showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => EarlyLeaverPolicyDialog(
+            sessionId: sessionId,
+            participant: participant,
+          ),
+        ),
+        child: Text('Edit charge for ${participant.playerName}'),
+      ),
+    ];
   }
 
   List<Widget> _billingCountControls(

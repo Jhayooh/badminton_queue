@@ -62,6 +62,7 @@ class SessionRepository {
           _db.courtExpenses,
           _db.playerSessions,
           _db.players,
+          _db.billingMembers,
         },
       )
       .watch()
@@ -74,9 +75,14 @@ class SessionRepository {
 
     final members = _db.playerSessions;
     final players = _db.players;
+    final billing = _db.billingMembers;
     final participants =
         await (_db.select(members).join([
                 innerJoin(players, players.id.equalsExp(members.playerId)),
+                leftOuterJoin(
+                  billing,
+                  billing.playerSessionId.equalsExp(members.id),
+                ),
               ])
               ..where(members.sessionId.equals(sessionId) & members.everPresent)
               ..orderBy([OrderingTerm.asc(members.id)]))
@@ -110,6 +116,31 @@ class SessionRepository {
     );
     final matchesAttendance = breakdown.billingCount == participants.length;
     final higherShareCount = breakdown.higherShareCount;
+    final billingParticipants = <BillingParticipant>[];
+    var adjustedTotal = BigInt.zero;
+    for (final (index, row) in participants.indexed) {
+      final record = row.readTableOrNull(billing);
+      final policy = record?.policy ?? EarlyLeaverPolicy.full;
+      final base = draft != null && matchesAttendance
+          ? breakdown.shares[index]
+          : null;
+      final adjusted = base == null
+          ? null
+          : switch (policy) {
+              EarlyLeaverPolicy.full => base,
+              EarlyLeaverPolicy.waive => 0,
+              EarlyLeaverPolicy.custom => record!.customCentavos!,
+            };
+      adjustedTotal += BigInt.from(adjusted ?? 0);
+      billingParticipants.add((
+        membershipId: row.readTable(members).id,
+        playerName: row.readTable(players).name,
+        policy: policy,
+        customCentavos: record?.customCentavos,
+        baseCentavos: base,
+        adjustedCentavos: adjusted,
+      ));
+    }
     return ExpenseEstimate(
       courtTotal: breakdown.courtTotal,
       shuttleTotal: breakdown.shuttleTotal,
@@ -117,6 +148,10 @@ class SessionRepository {
       hasDraft: draft != null,
       automaticCount: participants.length,
       billingCountOverride: session.billingCountOverride,
+      billingParticipants: List.unmodifiable(billingParticipants),
+      adjustmentDifference: draft != null && matchesAttendance
+          ? adjustedTotal - exactTotal
+          : null,
       anonymousShares: List.unmodifiable([
         if (draft != null && !matchesAttendance) ...[
           if (higherShareCount > 0)
@@ -129,11 +164,11 @@ class SessionRepository {
       ]),
       shares: List.unmodifiable([
         if (draft != null && matchesAttendance)
-          for (final (index, row) in participants.indexed)
+          for (final participant in billingParticipants)
             (
-              membershipId: row.readTable(members).id,
-              playerName: row.readTable(players).name,
-              centavos: breakdown.shares[index],
+              membershipId: participant.membershipId,
+              playerName: participant.playerName,
+              centavos: participant.baseCentavos!,
             ),
       ]),
     );
@@ -176,6 +211,48 @@ class SessionRepository {
         sessionId,
         SessionsCompanion(billingCountOverride: Value(count)),
       );
+    },
+  );
+
+  Future<void> setEarlyLeaverPolicy({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required EarlyLeaverPolicy policy,
+    int? customCentavos,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.setEarlyLeaverPolicy,
+    now,
+    () async {
+      if (policy == EarlyLeaverPolicy.custom
+          ? customCentavos == null || customCentavos < 0
+          : customCentavos != null) {
+        throw ArgumentError.value(customCentavos, 'customCentavos');
+      }
+      final members = _db.playerSessions;
+      final member =
+          await (_db.select(members)..where(
+                (row) =>
+                    row.id.equals(membershipId) &
+                    row.sessionId.equals(sessionId) &
+                    row.everPresent,
+              ))
+              .getSingleOrNull();
+      if (member == null) {
+        throw StateError('Membership is not eligible for draft billing');
+      }
+      await _db
+          .into(_db.billingMembers)
+          .insertOnConflictUpdate(
+            BillingMembersCompanion.insert(
+              playerSessionId: membershipId,
+              policy: policy,
+              customCentavos: Value(customCentavos),
+            ),
+          );
     },
   );
 

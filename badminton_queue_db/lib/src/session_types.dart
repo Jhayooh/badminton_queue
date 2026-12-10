@@ -35,7 +35,19 @@ enum SessionCommandKind {
   confirmSuggestion,
   replaceDraftExpenses,
   setBillingCountOverride,
+  setEarlyLeaverPolicy,
 }
+
+enum EarlyLeaverPolicy { full, waive, custom }
+
+typedef BillingParticipant = ({
+  String membershipId,
+  String playerName,
+  EarlyLeaverPolicy policy,
+  int? customCentavos,
+  int? baseCentavos,
+  int? adjustedCentavos,
+});
 
 class DraftExpenses {
   const DraftExpenses.combined({
@@ -71,6 +83,8 @@ class ExpenseEstimate {
     required this.automaticCount,
     required this.billingCountOverride,
     required this.anonymousShares,
+    required this.billingParticipants,
+    required this.adjustmentDifference,
   });
 
   final int courtTotal;
@@ -81,6 +95,10 @@ class ExpenseEstimate {
   final int automaticCount;
   final int? billingCountOverride;
   final List<({int count, int centavos})> anonymousShares;
+  final List<BillingParticipant> billingParticipants;
+
+  /// Adjusted charges minus expenses, when named shares can be calculated.
+  final BigInt? adjustmentDifference;
 
   int get billingCount => billingCountOverride ?? automaticCount;
 }
