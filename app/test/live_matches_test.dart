@@ -264,6 +264,12 @@ void main() {
 
         await review();
         expect(action('Court 1'), findsOneWidget);
+        expect(tester.widget(row), isA<ListTile>());
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.widgetWithText(FilledButton, 'Approve and confirm'),
+          findsOneWidget,
+        );
         expect(action('Start match'), findsNothing);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
@@ -867,6 +873,13 @@ void main() {
         now = now.add(const Duration(minutes: 2));
         await tester.pump(const Duration(seconds: 1));
         expect(onCourt('00:50 elapsed'), findsOneWidget);
+        await (db.update(
+          db.playerSessions,
+        )..where((row) => row.id.equals('1-0'))).write(
+          const PlayerSessionsCompanion(
+            status: Value(AttendanceStatus.departed),
+          ),
+        );
         await tester.tap(onCourt('Complete match'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Complete'));
@@ -875,6 +888,13 @@ void main() {
           await tester.pump();
         }
         expect(firstCourt, findsNothing);
+        final reason = find.textContaining('Court 1: Only 3 available');
+        for (var i = 0; i < 100 && reason.evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(reason, findsOneWidget);
         final completed = await persisted(firstId);
         expect(completed.status, MatchStatus.completed);
         expect(completed.actualEndAt, now.millisecondsSinceEpoch);
