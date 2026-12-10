@@ -391,6 +391,46 @@ void main() {
     );
 
     test(
+      'finalizes per-court shares for ever-present members of this session',
+      () async {
+        await _createSession(repo, 'other');
+        await _addMember(db, repo, 'foreign', session: 'other');
+        await _addMember(db, repo, 'never', attended: false);
+        await _addMember(db, repo, 'b');
+        await _addMember(db, repo, 'a');
+        await repo.removePlayer(
+          cmdId: 'remove-a',
+          sessionId: 'session',
+          membershipId: 'a',
+          now: _now,
+        );
+        await _replace(
+          repo,
+          'per-court',
+          _perCourt({'court-a': 10000, 'court-b': 20001}),
+        );
+        await finalize(repo, 'final-per-court');
+
+        final snapshot = (await repo.getFinalizedBilling('session'))!;
+        expect(snapshot.billingCount, 2);
+        expect(snapshot.billingCountOverride, isNull);
+        expect(snapshot.courtTotal, 30001);
+        expect(snapshot.shuttleTotal, 15000);
+        expect(snapshot.expenseTotal, 45001);
+        expect(snapshot.dues.map((due) => due.membershipId), ['a', 'b']);
+        expect(snapshot.dues.map((due) => due.baseCentavos), [22501, 22500]);
+        expect(snapshot.dues.map((due) => due.adjustedCentavos), [
+          22501,
+          22500,
+        ]);
+        expect(snapshot.adjustedTotalCentavos, BigInt.from(45001));
+        expect(snapshot.shortfallCentavos, BigInt.zero);
+        expect(snapshot.surplusCentavos, BigInt.zero);
+        expect(await repo.getFinalizedBilling('other'), isNull);
+      },
+    );
+
+    test(
       'competing commands preserve a single snapshot with exact surplus',
       () async {
         await _addMember(db, repo, 'a');
