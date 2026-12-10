@@ -11,5 +11,10 @@ int? parseShuttleQuantity(String input) {
   return int.tryParse(digits, radix: 10);
 }
 
+int? parseBillingCount(String input) {
+  final count = parseShuttleQuantity(input);
+  return count != null && count > 0 ? count : null;
+}
+
 String formatExpenseInput(int centavos) =>
     '${centavos ~/ 100}.${(centavos % 100).toString().padLeft(2, '0')}';

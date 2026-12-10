@@ -27,6 +27,16 @@ class ExpenseCommands extends Notifier<void> {
   @override
   void build() {}
 
+  Future<void> setBillingCountOverride(String sessionId, int? count) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.setBillingCountOverride(
+      cmdId: _uuid.v4(),
+      sessionId: sessionId,
+      count: count,
+      now: DateTime.now().toUtc(),
+    );
+  }
+
   Future<void> save({
     required String sessionId,
     required String? combinedRental,

@@ -34,6 +34,7 @@ enum SessionCommandKind {
   applySuggestions,
   confirmSuggestion,
   replaceDraftExpenses,
+  setBillingCountOverride,
 }
 
 class DraftExpenses {
@@ -66,16 +67,32 @@ class ExpenseEstimate {
     required this.shuttleTotal,
     required this.total,
     required this.shares,
+    required this.hasDraft,
+    required this.automaticCount,
+    required this.billingCountOverride,
+    required this.anonymousShares,
   });
 
   final int courtTotal;
   final int shuttleTotal;
   final int total;
   final List<ExpenseShare> shares;
+  final bool hasDraft;
+  final int automaticCount;
+  final int? billingCountOverride;
+  final List<({int count, int centavos})> anonymousShares;
+
+  int get billingCount => billingCountOverride ?? automaticCount;
 }
 
 class ExpenseEstimateOutOfRange implements Exception {
-  const ExpenseEstimateOutOfRange();
+  const ExpenseEstimateOutOfRange({
+    required this.automaticCount,
+    required this.billingCountOverride,
+  });
+
+  final int automaticCount;
+  final int? billingCountOverride;
 }
 
 class DuplicateCourtNumberException implements Exception {

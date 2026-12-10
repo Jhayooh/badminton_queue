@@ -126,6 +126,9 @@ void main() {
             ),
           );
     } finally {
+      await legacy.customStatement(
+        'ALTER TABLE sessions DROP COLUMN billing_count_override',
+      );
       await legacy.close();
     }
 
@@ -165,6 +168,9 @@ void main() {
         final legacy = _LegacyDatabase(NativeDatabase(file), 4);
         try {
           await seedSession(legacy);
+          await legacy.customStatement(
+            'ALTER TABLE sessions DROP COLUMN billing_count_override',
+          );
         } finally {
           await legacy.close();
         }
@@ -249,6 +255,11 @@ void main() {
                 isLocked: const Value(true),
               ),
             );
+        if (version >= 5) {
+          await db.customStatement(
+            'ALTER TABLE sessions DROP COLUMN billing_count_override',
+          );
+        }
       } finally {
         await db.close();
       }
