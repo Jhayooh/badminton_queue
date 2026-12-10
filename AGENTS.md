@@ -63,7 +63,8 @@ dart run build_runner build        # after any Drift schema change (db package)
 
 ### Merge agent
 - A third agent, separate from the developer and reviewer, may merge eligible project PRs through GitHub. Fetch the current full head SHA and verify the PR is open, ready for review, mergeable, and targets `main`.
-- Verify that the independent approval names that exact SHA, the linked issue acceptance criteria are covered, and all blocking findings have been resolved and verified. Check GitHub's required CI checks for that SHA and require them all to pass. Pending, missing, failing, or unverifiable required checks block the merge.
+- Verify that the independent approval names that exact SHA, the linked issue acceptance criteria are covered, and all blocking findings have been resolved and verified.
+- Require all four repository CI jobs to pass for that exact SHA, even when GitHub branch protection designates no required checks. The jobs are `Analyze and test (badminton_queue)`, `Analyze and test (badminton_queue_db)`, `Analyze and test (app)`, and `Local-only check`. Require any additional GitHub-mandated checks to pass as well. Pending, missing, failing, or unverifiable required checks block the merge.
 - If any gate fails or cannot be verified, record the blocker and head SHA on the PR and leave it unmerged. Wait for pending CI, return changes or conflicts to the developer, request independent review when it is missing or stale, and refer unresolved permissions or policy blockers to the owner. Repeat all gates when the blocker clears. Any new head invalidates the prior verification.
 - Use `gh pr merge <pr-number> --match-head-commit <verified-full-head-sha>` with a repository-permitted strategy flag if required. Respect branch protection and any required merge queue. If GitHub rejects the operation or the head changes, stop and verify all gates again before retrying. Confirm GitHub reports the PR as merged before progressing.
 
@@ -84,7 +85,7 @@ dart run build_runner build        # after any Drift schema change (db package)
 Developer handoff requires acceptance criteria to be met, applicable analysis and tests to pass, new behavior to have test coverage, and repository rules to be followed. Issue completion requires a confirmed merge by the separate merge agent and verified issue closure.
 
 ## Phases
-Work **one phase at a time**. Update the Status column through the phase-completion issue and PR, then follow the post-merge progression rules above.
+Work **one phase at a time**. Update the Status column through the phase-completion issue and PR, then follow the post-merge progression rules above. This automatic phase advancement rule supersedes the older per-phase owner-approval instruction in docs/plan.md and remains subject to the owner's current scope or pause instructions.
 
 | Phase | Scope | Status |
 |---|---|---|
