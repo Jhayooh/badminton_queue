@@ -24,10 +24,12 @@ class SessionRepository {
   static final _random = Random.secure();
 
   Future<DraftExpenses?> getDraftExpenses(String sessionId) =>
-      _db.transaction(() => _readDraftExpenses(sessionId));
+      _db.transaction(() async {
+        if (await _session(sessionId).getSingleOrNull() == null) return null;
+        return _readDraftExpenses(sessionId);
+      });
 
   Future<DraftExpenses?> _readDraftExpenses(String sessionId) async {
-    if (await _session(sessionId).getSingleOrNull() == null) return null;
     final draft = await _readDraftExpenseRow(sessionId);
     if (draft == null) return null;
     final combined = draft.combinedRentalCentavos;
@@ -66,8 +68,9 @@ class SessionRepository {
       .asyncMap((_) => _db.transaction(() => _readExpenseEstimate(sessionId)));
 
   Future<ExpenseEstimate?> _readExpenseEstimate(String sessionId) async {
+    final session = await _session(sessionId).getSingleOrNull();
+    if (session == null) return null;
     final draft = await _readDraftExpenses(sessionId);
-    if (draft == null) return null;
 
     final members = _db.playerSessions;
     final players = _db.players;
@@ -79,39 +82,59 @@ class SessionRepository {
               ..orderBy([OrderingTerm.asc(members.id)]))
             .get();
 
-    final combined = draft.combinedRentalCentavos;
-    final prices = draft.courtRentalCentavos.values.toList();
+    final combined = draft?.combinedRentalCentavos;
+    final prices = draft?.courtRentalCentavos.values.toList() ?? const <int>[];
+    final shuttlePrice = draft?.shuttleUnitPriceCentavos ?? 0;
+    final shuttleQuantity = draft?.shuttleQuantity ?? 0;
     // Draft fields fit SQLite integers individually, but their total may not.
     final exactRental = combined == null
         ? prices.fold(BigInt.zero, (sum, price) => sum + BigInt.from(price))
         : BigInt.from(combined);
     final exactTotal =
-        exactRental +
-        BigInt.from(draft.shuttleUnitPriceCentavos) *
-            BigInt.from(draft.shuttleQuantity);
+        exactRental + BigInt.from(shuttlePrice) * BigInt.from(shuttleQuantity);
     if (!exactTotal.isValidInt) {
-      throw const ExpenseEstimateOutOfRange();
+      throw ExpenseEstimateOutOfRange(
+        automaticCount: participants.length,
+        billingCountOverride: session.billingCountOverride,
+      );
     }
 
     final breakdown = const ExpenseCalculator().calculate(
       rental: combined == null
           ? PerCourtRental(prices)
           : CombinedRental(combined),
-      shuttlePrice: draft.shuttleUnitPriceCentavos,
-      shuttleQty: draft.shuttleQuantity,
+      shuttlePrice: shuttlePrice,
+      shuttleQty: shuttleQuantity,
       attendedCount: participants.length,
+      billingCountOverride: session.billingCountOverride,
     );
+    final matchesAttendance = breakdown.billingCount == participants.length;
+    final higherShareCount = breakdown.higherShareCount;
     return ExpenseEstimate(
       courtTotal: breakdown.courtTotal,
       shuttleTotal: breakdown.shuttleTotal,
       total: breakdown.total,
-      shares: List.unmodifiable([
-        for (final (index, row) in participants.indexed)
+      hasDraft: draft != null,
+      automaticCount: participants.length,
+      billingCountOverride: session.billingCountOverride,
+      anonymousShares: List.unmodifiable([
+        if (draft != null && !matchesAttendance) ...[
+          if (higherShareCount > 0)
+            (count: higherShareCount, centavos: breakdown.shares.first),
           (
-            membershipId: row.readTable(members).id,
-            playerName: row.readTable(players).name,
-            centavos: breakdown.shares[index],
+            count: breakdown.billingCount - higherShareCount,
+            centavos: breakdown.shares.last,
           ),
+        ],
+      ]),
+      shares: List.unmodifiable([
+        if (draft != null && matchesAttendance)
+          for (final (index, row) in participants.indexed)
+            (
+              membershipId: row.readTable(members).id,
+              playerName: row.readTable(players).name,
+              centavos: breakdown.shares[index],
+            ),
       ]),
     );
   }
@@ -134,6 +157,27 @@ class SessionRepository {
     }
     return draft;
   }
+
+  Future<void> setBillingCountOverride({
+    required String cmdId,
+    required String sessionId,
+    required int? count,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.setBillingCountOverride,
+    now,
+    () async {
+      if (count != null && count <= 0) {
+        throw ArgumentError.value(count, 'count', 'Must be positive');
+      }
+      await _writeSession(
+        sessionId,
+        SessionsCompanion(billingCountOverride: Value(count)),
+      );
+    },
+  );
 
   Future<void> replaceDraftExpenses({
     required String cmdId,

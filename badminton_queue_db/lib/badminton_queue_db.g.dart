@@ -113,6 +113,17 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _billingCountOverrideMeta =
+      const VerificationMeta('billingCountOverride');
+  @override
+  late final GeneratedColumn<int> billingCountOverride = GeneratedColumn<int>(
+    'billing_count_override',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL CHECK (billing_count_override > 0)',
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -125,6 +136,7 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
     defaultMatchDurationMinutes,
     version,
     deletedAt,
+    billingCountOverride,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -214,6 +226,15 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('billing_count_override')) {
+      context.handle(
+        _billingCountOverrideMeta,
+        billingCountOverride.isAcceptableOrUnknown(
+          data['billing_count_override']!,
+          _billingCountOverrideMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -265,6 +286,10 @@ class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
         DriftSqlType.int,
         data['${effectivePrefix}deleted_at'],
       ),
+      billingCountOverride: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}billing_count_override'],
+      ),
     );
   }
 
@@ -288,6 +313,7 @@ class Session extends DataClass implements Insertable<Session> {
   final int defaultMatchDurationMinutes;
   final int version;
   final int? deletedAt;
+  final int? billingCountOverride;
   const Session({
     required this.id,
     required this.name,
@@ -299,6 +325,7 @@ class Session extends DataClass implements Insertable<Session> {
     required this.defaultMatchDurationMinutes,
     required this.version,
     this.deletedAt,
+    this.billingCountOverride,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -325,6 +352,9 @@ class Session extends DataClass implements Insertable<Session> {
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<int>(deletedAt);
     }
+    if (!nullToAbsent || billingCountOverride != null) {
+      map['billing_count_override'] = Variable<int>(billingCountOverride);
+    }
     return map;
   }
 
@@ -346,6 +376,9 @@ class Session extends DataClass implements Insertable<Session> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      billingCountOverride: billingCountOverride == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingCountOverride),
     );
   }
 
@@ -369,6 +402,9 @@ class Session extends DataClass implements Insertable<Session> {
       ),
       version: serializer.fromJson<int>(json['version']),
       deletedAt: serializer.fromJson<int?>(json['deletedAt']),
+      billingCountOverride: serializer.fromJson<int?>(
+        json['billingCountOverride'],
+      ),
     );
   }
   @override
@@ -389,6 +425,7 @@ class Session extends DataClass implements Insertable<Session> {
       ),
       'version': serializer.toJson<int>(version),
       'deletedAt': serializer.toJson<int?>(deletedAt),
+      'billingCountOverride': serializer.toJson<int?>(billingCountOverride),
     };
   }
 
@@ -403,6 +440,7 @@ class Session extends DataClass implements Insertable<Session> {
     int? defaultMatchDurationMinutes,
     int? version,
     Value<int?> deletedAt = const Value.absent(),
+    Value<int?> billingCountOverride = const Value.absent(),
   }) => Session(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -417,6 +455,9 @@ class Session extends DataClass implements Insertable<Session> {
         defaultMatchDurationMinutes ?? this.defaultMatchDurationMinutes,
     version: version ?? this.version,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    billingCountOverride: billingCountOverride.present
+        ? billingCountOverride.value
+        : this.billingCountOverride,
   );
   Session copyWithCompanion(SessionsCompanion data) {
     return Session(
@@ -440,6 +481,9 @@ class Session extends DataClass implements Insertable<Session> {
           : this.defaultMatchDurationMinutes,
       version: data.version.present ? data.version.value : this.version,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      billingCountOverride: data.billingCountOverride.present
+          ? data.billingCountOverride.value
+          : this.billingCountOverride,
     );
   }
 
@@ -455,7 +499,8 @@ class Session extends DataClass implements Insertable<Session> {
           ..write('actualEndAt: $actualEndAt, ')
           ..write('defaultMatchDurationMinutes: $defaultMatchDurationMinutes, ')
           ..write('version: $version, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('billingCountOverride: $billingCountOverride')
           ..write(')'))
         .toString();
   }
@@ -472,6 +517,7 @@ class Session extends DataClass implements Insertable<Session> {
     defaultMatchDurationMinutes,
     version,
     deletedAt,
+    billingCountOverride,
   );
   @override
   bool operator ==(Object other) =>
@@ -487,7 +533,8 @@ class Session extends DataClass implements Insertable<Session> {
           other.defaultMatchDurationMinutes ==
               this.defaultMatchDurationMinutes &&
           other.version == this.version &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.billingCountOverride == this.billingCountOverride);
 }
 
 class SessionsCompanion extends UpdateCompanion<Session> {
@@ -501,6 +548,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
   final Value<int> defaultMatchDurationMinutes;
   final Value<int> version;
   final Value<int?> deletedAt;
+  final Value<int?> billingCountOverride;
   final Value<int> rowid;
   const SessionsCompanion({
     this.id = const Value.absent(),
@@ -513,6 +561,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     this.defaultMatchDurationMinutes = const Value.absent(),
     this.version = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.billingCountOverride = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SessionsCompanion.insert({
@@ -526,6 +575,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     required int defaultMatchDurationMinutes,
     this.version = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.billingCountOverride = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -544,6 +594,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     Expression<int>? defaultMatchDurationMinutes,
     Expression<int>? version,
     Expression<int>? deletedAt,
+    Expression<int>? billingCountOverride,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -558,6 +609,8 @@ class SessionsCompanion extends UpdateCompanion<Session> {
         'default_match_duration_minutes': defaultMatchDurationMinutes,
       if (version != null) 'version': version,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (billingCountOverride != null)
+        'billing_count_override': billingCountOverride,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -573,6 +626,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     Value<int>? defaultMatchDurationMinutes,
     Value<int>? version,
     Value<int?>? deletedAt,
+    Value<int?>? billingCountOverride,
     Value<int>? rowid,
   }) {
     return SessionsCompanion(
@@ -587,6 +641,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
           defaultMatchDurationMinutes ?? this.defaultMatchDurationMinutes,
       version: version ?? this.version,
       deletedAt: deletedAt ?? this.deletedAt,
+      billingCountOverride: billingCountOverride ?? this.billingCountOverride,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -628,6 +683,9 @@ class SessionsCompanion extends UpdateCompanion<Session> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<int>(deletedAt.value);
     }
+    if (billingCountOverride.present) {
+      map['billing_count_override'] = Variable<int>(billingCountOverride.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -647,6 +705,7 @@ class SessionsCompanion extends UpdateCompanion<Session> {
           ..write('defaultMatchDurationMinutes: $defaultMatchDurationMinutes, ')
           ..write('version: $version, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('billingCountOverride: $billingCountOverride, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5202,6 +5261,7 @@ typedef $$SessionsTableCreateCompanionBuilder =
       required int defaultMatchDurationMinutes,
       Value<int> version,
       Value<int?> deletedAt,
+      Value<int?> billingCountOverride,
       Value<int> rowid,
     });
 typedef $$SessionsTableUpdateCompanionBuilder =
@@ -5216,6 +5276,7 @@ typedef $$SessionsTableUpdateCompanionBuilder =
       Value<int> defaultMatchDurationMinutes,
       Value<int> version,
       Value<int?> deletedAt,
+      Value<int?> billingCountOverride,
       Value<int> rowid,
     });
 
@@ -5399,6 +5460,11 @@ class $$SessionsTableFilterComposer
 
   ColumnFilters<int> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get billingCountOverride => $composableBuilder(
+    column: $table.billingCountOverride,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5611,6 +5677,11 @@ class $$SessionsTableOrderingComposer
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get billingCountOverride => $composableBuilder(
+    column: $table.billingCountOverride,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SessionsTableAnnotationComposer
@@ -5661,6 +5732,11 @@ class $$SessionsTableAnnotationComposer
 
   GeneratedColumn<int> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get billingCountOverride => $composableBuilder(
+    column: $table.billingCountOverride,
+    builder: (column) => column,
+  );
 
   Expression<T> courtsRefs<T extends Object>(
     Expression<T> Function($$CourtsTableAnnotationComposer a) f,
@@ -5859,6 +5935,7 @@ class $$SessionsTableTableManager
                 Value<int> defaultMatchDurationMinutes = const Value.absent(),
                 Value<int> version = const Value.absent(),
                 Value<int?> deletedAt = const Value.absent(),
+                Value<int?> billingCountOverride = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion(
                 id: id,
@@ -5871,6 +5948,7 @@ class $$SessionsTableTableManager
                 defaultMatchDurationMinutes: defaultMatchDurationMinutes,
                 version: version,
                 deletedAt: deletedAt,
+                billingCountOverride: billingCountOverride,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5885,6 +5963,7 @@ class $$SessionsTableTableManager
                 required int defaultMatchDurationMinutes,
                 Value<int> version = const Value.absent(),
                 Value<int?> deletedAt = const Value.absent(),
+                Value<int?> billingCountOverride = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion.insert(
                 id: id,
@@ -5897,6 +5976,7 @@ class $$SessionsTableTableManager
                 defaultMatchDurationMinutes: defaultMatchDurationMinutes,
                 version: version,
                 deletedAt: deletedAt,
+                billingCountOverride: billingCountOverride,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -134,6 +134,36 @@ void main() {
     expect(find.text('Shuttlecocks: \u20b10.18'), findsOneWidget);
     expect(find.text('Total: \u20b1123.63'), findsOneWidget);
     expect(find.text('No players have been present yet.'), findsOneWidget);
+    expect(find.text('Automatic billing count: 0'), findsOneWidget);
+    await _tap(tester, 'Edit billing count');
+    await tester.enterText(_field('Billing count'), '0');
+    await _tap(tester, 'Save override');
+    expect(find.text('Enter a positive whole number.'), findsOneWidget);
+    await tester.enterText(_field('Billing count'), '2');
+    await db.customStatement("""
+      CREATE TRIGGER reject_override BEFORE UPDATE OF billing_count_override ON sessions
+      BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+    """);
+    await _tap(tester, 'Save override');
+    expect(
+      find.text('Could not update billing count. Try again.'),
+      findsOneWidget,
+    );
+    expect(_value(tester, 'Billing count'), '2');
+    expect(
+      (await repository.watchExpenseEstimate('session').first)!
+          .billingCountOverride,
+      isNull,
+    );
+    await db.customStatement('DROP TRIGGER reject_override');
+    await _tap(tester, 'Save override');
+    expect(find.text('Billing count override: 2'), findsOneWidget);
+    expect(find.text('1 × \u20b161.82'), findsOneWidget);
+    expect(find.text('1 × \u20b161.81'), findsOneWidget);
+    await _tap(tester, 'Edit billing count');
+    expect(_value(tester, 'Billing count'), '2');
+    await _tap(tester, 'Use automatic count');
+    expect(find.text('Billing count override: 2'), findsNothing);
     await _tap(tester, 'Close');
 
     await _tap(tester, 'Draft expenses');
@@ -187,6 +217,10 @@ void main() {
       find.text('The expense total exceeds the supported amount.'),
       findsOneWidget,
     );
+    await _tap(tester, 'Edit billing count');
+    await tester.enterText(_field('Billing count'), '4');
+    await _tap(tester, 'Save override');
+    expect(find.text('Billing count override: 4'), findsOneWidget);
     await _tap(tester, 'Close');
 
     await _tap(tester, 'Draft expenses');

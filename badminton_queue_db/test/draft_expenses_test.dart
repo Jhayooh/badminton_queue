@@ -85,9 +85,75 @@ Future<void> _replace(
   now: _now,
 );
 
+Future<void> _override(SessionRepository repo, String cmdId, int? count) =>
+    repo.setBillingCountOverride(
+      cmdId: cmdId,
+      sessionId: 'session',
+      count: count,
+      now: _now,
+    );
+
 void main() {
   late CourtQueueDatabase db;
   late SessionRepository repo;
+
+  test(
+    'upgrades v11 and persists overrides and clearing across reopening',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('billing_override_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/courtqueue.sqlite');
+      Future<void> withDatabase(
+        Future<void> Function(CourtQueueDatabase) run,
+      ) async {
+        final database = CourtQueueDatabase(NativeDatabase(file));
+        try {
+          await run(database);
+        } finally {
+          await database.close();
+        }
+      }
+
+      await withDatabase((database) async {
+        final repository = SessionRepository(database);
+        await _createSession(repository, 'session');
+        await _replace(repository, 'draft', _combined);
+        await database.customStatement(
+          'ALTER TABLE sessions DROP COLUMN billing_count_override',
+        );
+        await database.customStatement('PRAGMA user_version = 11');
+      });
+      await withDatabase((database) async {
+        final repository = SessionRepository(database);
+        final estimate = (await repository
+            .watchExpenseEstimate('session')
+            .first)!;
+        expect(estimate.billingCountOverride, isNull);
+        expect(estimate.total, 72000);
+        await _override(repository, 'set', 9223372036854775807);
+      });
+      await withDatabase((database) async {
+        final repository = SessionRepository(database);
+        final estimate = (await repository
+            .watchExpenseEstimate('session')
+            .first)!;
+        expect(estimate.billingCountOverride, 9223372036854775807);
+        expect(estimate.anonymousShares, [
+          (count: 72000, centavos: 1),
+          (count: 9223372036854703807, centavos: 0),
+        ]);
+        expect(estimate.shares, isEmpty);
+        await _override(repository, 'clear', null);
+      });
+      await withDatabase((database) async {
+        final estimate = (await SessionRepository(
+          database,
+        ).watchExpenseEstimate('session').first)!;
+        expect(estimate.billingCountOverride, isNull);
+        expect(estimate.total, 72000);
+      });
+    },
+  );
 
   group('draft expense commands', () {
     setUp(() async {
@@ -152,7 +218,7 @@ void main() {
           return (await next())!;
         }
 
-        expect(await next(), isNull);
+        expect((await next())!.hasDraft, isFalse);
         await _replace(repo, 'combined', _combined);
         final empty = (await next())!;
         expect(
@@ -191,8 +257,54 @@ void main() {
           updated.shares.fold(0, (sum, share) => sum + share.centavos),
           updated.total,
         );
+
+        await _override(repo, 'same-count', 2);
+        final same = (await next())!;
+        expect(same.billingCountOverride, 2);
+        expect(same.automaticCount, 2);
+        expect(same.shares, updated.shares);
+
+        await _override(repo, 'different-count', 3);
+        final different = (await next())!;
+        expect(different.automaticCount, 2);
+        expect(different.billingCount, 3);
+        expect(different.anonymousShares, [
+          (count: 1, centavos: 15001),
+          (count: 2, centavos: 15000),
+        ]);
+        expect(different.shares, isEmpty);
+
+        await _override(repo, 'clear', null);
+        final cleared = (await next())!;
+        expect(cleared.billingCountOverride, isNull);
+        expect(cleared.shares, updated.shares);
       },
     );
+
+    test('validates overrides and retries a rolled-back command', () async {
+      for (final count in [0, -1]) {
+        await expectLater(_override(repo, 'retry', count), throwsArgumentError);
+      }
+      await db.customStatement("""
+        CREATE TRIGGER reject_override BEFORE INSERT ON session_events
+        WHEN NEW.cmd_id = 'retry'
+        BEGIN SELECT RAISE(ABORT, 'Write rejected'); END
+      """);
+      await expectLater(_override(repo, 'retry', 3), throwsException);
+      expect(
+        (await repo.watchExpenseEstimate('session').first)!
+            .billingCountOverride,
+        isNull,
+      );
+      await db.customStatement('DROP TRIGGER reject_override');
+      await _override(repo, 'retry', 3);
+      await _override(repo, 'retry', null);
+      expect(
+        (await repo.watchExpenseEstimate('session').first)!
+            .billingCountOverride,
+        3,
+      );
+    });
 
     test('reports totals outside the integer range without wrapping', () async {
       await _replace(
@@ -496,6 +608,9 @@ void main() {
           );
           await _removeExpenseGuards(legacy);
           if (mixed) await _insertCourtExpense(legacy);
+          await legacy.customStatement(
+            'ALTER TABLE sessions DROP COLUMN billing_count_override',
+          );
         } finally {
           await legacy.close();
         }
@@ -562,6 +677,9 @@ void main() {
         original = (await repo.watchSession('session').first)!;
         await legacy.customStatement('DROP TABLE court_expenses');
         await legacy.customStatement('DROP TABLE session_expenses');
+        await legacy.customStatement(
+          'ALTER TABLE sessions DROP COLUMN billing_count_override',
+        );
         await legacy.customStatement('PRAGMA user_version = 9');
       } finally {
         await legacy.close();

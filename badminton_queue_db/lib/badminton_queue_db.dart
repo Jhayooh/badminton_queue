@@ -63,6 +63,9 @@ class Sessions extends Table {
   IntColumn get defaultMatchDurationMinutes => integer()();
   IntColumn get version => integer().withDefault(const Constant(1))();
   IntColumn get deletedAt => integer().nullable()();
+  IntColumn get billingCountOverride => integer().nullable().customConstraint(
+    'NULL CHECK (billing_count_override > 0)',
+  )();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -278,7 +281,7 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -388,6 +391,9 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.createTrigger(courtExpensePerCourtUpdate);
         await migrator.createTrigger(sessionExpenseCombinedInsert);
         await migrator.createTrigger(sessionExpenseCombinedUpdate);
+      }
+      if (from >= 3 && from < 12) {
+        await migrator.addColumn(sessions, sessions.billingCountOverride);
       }
     }),
     beforeOpen: (_) async {
