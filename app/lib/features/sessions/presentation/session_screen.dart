@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../expenses/presentation/draft_expenses_dialog.dart';
 import '../domain/session_providers.dart';
 import 'session_courts.dart';
 import 'session_dialog.dart';
@@ -63,6 +64,14 @@ class SessionScreen extends ConsumerWidget {
                     ),
                     icon: const Icon(Icons.people_outline),
                     label: const Text('Queue'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => DraftExpensesDialog(sessionId: id),
+                    ),
+                    child: const Text('Draft expenses'),
                   ),
                   FilledButton.icon(
                     onPressed: () => showDialog<bool>(
