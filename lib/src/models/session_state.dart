@@ -79,6 +79,7 @@ class Match {
     this.pausedAt,
     this.pausedTotalMs = 0,
     this.expectedDurationSec = 900,
+    this.hasLockedAssignments = false,
   });
 
   final String id;
@@ -98,6 +99,7 @@ class Match {
   /// Milliseconds accumulated across prior pauses.
   final int pausedTotalMs;
   final int expectedDurationSec;
+  final bool hasLockedAssignments;
 
   List<String> get playerIds => [...teamA, ...teamB];
   bool get isActive => status == MatchStatus.inProgress;
@@ -127,10 +129,12 @@ class SessionState {
     required this.courts,
     this.matches = const [],
     this.defaultMatchDuration = const Duration(minutes: 15),
+    this.version = 0,
   });
 
   final List<PlayerInfo> players;
   final List<Court> courts;
   final List<Match> matches;
   final Duration defaultMatchDuration;
+  final int version;
 }

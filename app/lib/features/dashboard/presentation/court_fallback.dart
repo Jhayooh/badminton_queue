@@ -13,6 +13,9 @@ class CourtFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = court.activeMatch;
+    final upcoming = court.upcomingMatches.where(
+      (match) => !match.isAutomaticSuggestion,
+    );
     return Column(
       children: [
         ListTile(
@@ -37,9 +40,9 @@ class CourtFallback extends StatelessWidget {
             ),
           ),
         const ListTile(title: Text('Upcoming matches')),
-        if (court.upcomingMatches.isEmpty)
+        if (upcoming.isEmpty)
           const ListTile(title: Text('No upcoming matches.')),
-        for (final match in court.upcomingMatches)
+        for (final match in upcoming)
           ListTile(title: Text('${match.teamA} vs ${match.teamB}')),
       ],
     );

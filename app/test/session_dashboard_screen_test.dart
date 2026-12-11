@@ -751,7 +751,7 @@ void main() {
                 _ => (tile.title! as Text).data,
               },
             ),
-        ['Upcoming matches', 'Court 1', 'start', 'a', 'z', 'Court 2', 'other'],
+        ['Upcoming matches', 'Court 1', 'suggested', 'start', 'a', 'z', 'Court 2', 'other'],
       );
       final upcoming = inSheet(find.byKey(const ValueKey('start')));
       expect(

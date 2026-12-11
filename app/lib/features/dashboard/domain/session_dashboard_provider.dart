@@ -33,7 +33,7 @@ final sessionDashboardProvider = Provider.autoDispose
 
         final upcoming =
             session.matches
-                .where((match) => match.isLocked && !match.isActive)
+                .where((match) => match.isOpen && !match.isActive)
                 .toList()
               ..sort((a, b) {
                 final byPosition = a.queuePosition.compareTo(b.queuePosition);
@@ -50,12 +50,16 @@ final sessionDashboardProvider = Provider.autoDispose
                     teamA: teamNames(match.teamA),
                     teamB: teamNames(match.teamB),
                     status: match.status,
+                    canReorder:
+                        match.isAutoSuggestion && !match.hasLockedAssignments,
+                    isAutomaticSuggestion: match.isAutoSuggestion,
                   ),
                 );
           }
         }
 
         return SessionDashboard(
+          version: session.version,
           courts: List.unmodifiable([
             for (final court in courts)
               CourtDashboard(
@@ -74,8 +78,13 @@ final sessionDashboardProvider = Provider.autoDispose
     });
 
 class SessionDashboard {
-  const SessionDashboard({required this.courts, required this.waitingPlayers});
+  const SessionDashboard({
+    required this.courts,
+    required this.waitingPlayers,
+    this.version = 0,
+  });
 
+  final int version;
   final List<CourtDashboard> courts;
   final List<WaitingPlayer> waitingPlayers;
 }
@@ -104,10 +113,14 @@ class UpcomingCourtMatch {
     required this.teamA,
     required this.teamB,
     required this.status,
+    this.canReorder = false,
+    this.isAutomaticSuggestion = false,
   });
 
   final String id;
   final String teamA;
   final String teamB;
   final MatchStatus status;
+  final bool canReorder;
+  final bool isAutomaticSuggestion;
 }
