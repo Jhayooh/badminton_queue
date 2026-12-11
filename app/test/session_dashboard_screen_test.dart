@@ -53,6 +53,7 @@ void main() {
       final repository = SessionRepository(database);
       final start = DateTime.utc(2026, 12, 4);
       var now = start;
+      var clockReads = 0;
       await tester.binding.setSurfaceSize(const Size(800, 1200));
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -80,7 +81,10 @@ void main() {
         ProviderScope(
           overrides: [
             databaseProvider.overrideWith((ref) => database),
-            liveMatchClockProvider.overrideWithValue(() => now),
+            liveMatchClockProvider.overrideWithValue(() {
+              clockReads++;
+              return now;
+            }),
           ],
           child: const CourtQueueApp(),
         ),
@@ -99,6 +103,7 @@ void main() {
       expect(find.text('No upcoming matches.'), findsOneWidget);
       expect(find.text(teams), findsOneWidget);
       expect(find.text('Player 3'), findsOneWidget);
+      expect(clockReads, 0);
 
       now = start.add(const Duration(minutes: 2));
       await repository.startMatch(
@@ -118,6 +123,18 @@ void main() {
       await tester.pump();
       expect(find.text('02:01 elapsed'), findsOneWidget);
 
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Dashboard'), findsOneWidget);
+      final readsAfterPop = clockReads;
+      now = start.add(const Duration(minutes: 3));
+      await tester.pump(const Duration(seconds: 2));
+      expect(clockReads, readsAfterPop);
+
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      expect(find.text('03:00 elapsed'), findsOneWidget);
+
       await repository.completeMatch(
         cmdId: 'complete',
         sessionId: 'session',
@@ -127,12 +144,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Available'), findsNWidgets(2));
       expect(find.text(teams), findsNothing);
-      expect(find.text('02:01 elapsed'), findsNothing);
+      expect(find.text('03:00 elapsed'), findsNothing);
       expect(find.text('Player 3'), findsOneWidget);
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Dashboard'), findsOneWidget);
+      final readsAfterCompletion = clockReads;
+      await tester.pump(const Duration(seconds: 2));
+      expect(clockReads, readsAfterCompletion);
     },
   );
 }
