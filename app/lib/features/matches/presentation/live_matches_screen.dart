@@ -11,6 +11,7 @@ import '../domain/match_suggestion.dart';
 import '../domain/match_write.dart';
 import '../domain/manual_match.dart';
 import 'manual_match_screen.dart';
+import 'match_elapsed.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
   const LiveMatchesScreen({super.key, required this.sessionId});
@@ -109,7 +110,7 @@ class LiveMatchesScreen extends ConsumerWidget {
                           }),
                         ),
                       ] else ...[
-                        Text(_formatElapsed(match.elapsed)),
+                        Text(formatMatchElapsed(match.elapsed)),
                         Text(
                           [
                             if (match.isPaused) 'Paused',
@@ -314,12 +315,5 @@ class LiveMatchesScreen extends ConsumerWidget {
         const SnackBar(content: Text('Could not complete match. Try again.')),
       );
     }
-  }
-
-  String _formatElapsed(Duration? elapsed) {
-    if (elapsed == null) return 'Elapsed time unavailable';
-    final minutes = elapsed.inMinutes.toString().padLeft(2, '0');
-    final seconds = elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds elapsed';
   }
 }
