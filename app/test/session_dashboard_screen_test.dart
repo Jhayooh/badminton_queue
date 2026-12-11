@@ -4,6 +4,7 @@ import 'package:badminton_queue/badminton_queue.dart' as engine;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/domain/session_dashboard_provider.dart';
+import 'package:court_queue/features/dashboard/presentation/court_fallback.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
@@ -20,6 +21,78 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/dashboard_fixture.dart';
 
 void main() {
+  testWidgets('court fallback shows the same match data in both layouts', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDashboardProvider('session').overrideWith(
+            (ref) => const AsyncData(
+              SessionDashboard(
+                courts: [
+                  CourtDashboard(
+                    id: 'first',
+                    number: 1,
+                    isOperational: true,
+                    activeMatch: LiveMatchRow(
+                      id: 'active',
+                      courtNumber: 1,
+                      teamA: 'Ana & Bea',
+                      teamB: 'Cal & Dan',
+                      elapsed: Duration(minutes: 16),
+                      isPaused: true,
+                      expectedDuration: Duration(minutes: 15),
+                    ),
+                    upcomingMatches: [
+                      UpcomingCourtMatch(
+                        id: 'next',
+                        teamA: 'Eva & Fay',
+                        teamB: 'Gil & Hal',
+                        status: MatchStatus.confirmed,
+                      ),
+                    ],
+                  ),
+                ],
+                waitingPlayers: [],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: SessionDashboardScreen(sessionId: 'session'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    void checkCourt() {
+      final fallback = find.byType(CourtFallback);
+      expect(fallback, findsOneWidget);
+      for (final label in [
+        'Court 1',
+        'Occupied',
+        'Ana & Bea vs Cal & Dan',
+        '16:00 elapsed · Paused · Overtime',
+        'Upcoming matches',
+        'Eva & Fay vs Gil & Hal',
+      ]) {
+        expect(
+          find.descendant(of: fallback, matching: find.text(label)).hitTestable(),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    checkCourt();
+    await tester.binding.setSurfaceSize(const Size(840, 800));
+    await tester.pumpAndSettle();
+    checkCourt();
+  });
+
   testWidgets('dashboard switches panes and retains the selected court', (
     tester,
   ) async {
