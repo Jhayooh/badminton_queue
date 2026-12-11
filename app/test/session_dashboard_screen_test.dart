@@ -5,6 +5,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
+import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
 import 'package:drift/native.dart';
@@ -16,6 +17,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/dashboard_fixture.dart';
 
 void main() {
+  testWidgets('court details handle an initially missing court ID', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionStateProvider('session').overrideWith(
+            (ref) => Stream.value(
+              const SessionState(
+                players: [],
+                courts: [engine.Court(id: 'another-court', number: 1)],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: LiveMatchesScreen(sessionId: 'session', courtId: 'missing'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Court not found.'), findsOneWidget);
+    expect(find.text('Court 1'), findsNothing);
+  });
+
   testWidgets('dashboard shows loading, missing, empty and error states', (
     tester,
   ) async {
@@ -120,8 +147,13 @@ void main() {
       await tester.tap(find.text('Court details'));
       await tester.pumpAndSettle();
       expect(find.text('Court 3'), findsOneWidget);
-      await showCourts([first]);
+      const renumberedThird = engine.Court(id: 'third', number: 5);
+      const replacement = engine.Court(id: 'replacement', number: 3);
+      await showCourts([first, replacement, renumberedThird]);
+      expect(find.widgetWithText(AppBar, 'Court 5'), findsOneWidget);
+      await showCourts([first, replacement]);
       expect(find.text('Court not found.'), findsOneWidget);
+      await showCourts([first]);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Court 1'), findsOneWidget);
