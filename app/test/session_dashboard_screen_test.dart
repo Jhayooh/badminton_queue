@@ -20,6 +20,92 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/dashboard_fixture.dart';
 
 void main() {
+  testWidgets('dashboard switches panes and retains the selected court', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(839, 640));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionStateProvider('session').overrideWith(
+            (ref) => Stream.value(
+              const SessionState(
+                players: [],
+                courts: [
+                  engine.Court(id: 'first', number: 1),
+                  engine.Court(id: 'second', number: 2),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: SessionDashboardScreen(sessionId: 'session'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final pager = find.byType(PageView);
+    final waiting = find.text('Waiting players');
+    final sheet = find.byType(BottomSheet);
+    final compactUpcoming = find.byTooltip('Show upcoming matches');
+    final wideUpcoming = find.text('Show upcoming matches');
+    final courtDetails = find.text('Court details');
+    final courtTwo = find.text('Court 2').hitTestable();
+
+    Future<void> checkActions(Finder upcoming) async {
+      await tester.tap(upcoming);
+      await tester.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+      await tester.tap(find.byTooltip('Close upcoming matches'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+
+      await tester.tap(courtDetails);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Court 2'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('Next court'));
+    await tester.pumpAndSettle();
+    expect(courtTwo, findsOneWidget);
+    expect(
+      tester.getTopLeft(waiting).dy,
+      greaterThan(tester.getRect(pager).bottom),
+    );
+    expect(wideUpcoming, findsNothing);
+    await checkActions(compactUpcoming);
+
+    await tester.binding.setSurfaceSize(const Size(840, 640));
+    await tester.pumpAndSettle();
+    expect(courtTwo, findsOneWidget);
+    expect(
+      tester.getTopLeft(waiting).dx,
+      greaterThan(tester.getRect(pager).right),
+    );
+    expect(
+      tester.getTopLeft(wideUpcoming).dx,
+      greaterThan(tester.getRect(pager).right),
+    );
+    expect(compactUpcoming, findsNothing);
+    await checkActions(wideUpcoming);
+
+    await tester.binding.setSurfaceSize(const Size(400, 640));
+    await tester.pumpAndSettle();
+    expect(courtTwo, findsOneWidget);
+    expect(
+      tester.getTopLeft(waiting).dy,
+      greaterThan(tester.getRect(pager).bottom),
+    );
+    expect(compactUpcoming, findsOneWidget);
+    expect(wideUpcoming, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('court details handle an initially missing court ID', (
     tester,
   ) async {
