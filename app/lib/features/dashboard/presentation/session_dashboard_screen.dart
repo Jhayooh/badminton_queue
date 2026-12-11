@@ -7,6 +7,7 @@ import '../../matches/presentation/live_matches_screen.dart';
 import '../../matches/presentation/match_elapsed.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/session_dashboard_provider.dart';
+import 'upcoming_matches_sheet.dart';
 
 class SessionDashboardScreen extends ConsumerWidget {
   const SessionDashboardScreen({super.key, required this.sessionId});
@@ -17,7 +18,21 @@ class SessionDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboard = ref.watch(sessionDashboardProvider(sessionId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Session dashboard')),
+      appBar: AppBar(
+        title: const Text('Session dashboard'),
+        actions: [
+          IconButton(
+            tooltip: 'Show upcoming matches',
+            icon: const Icon(Icons.event_note),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              useSafeArea: true,
+              isScrollControlled: true,
+              builder: (_) => UpcomingMatchesSheet(sessionId: sessionId),
+            ),
+          ),
+        ],
+      ),
       body: dashboard.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
