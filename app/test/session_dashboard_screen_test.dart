@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:badminton_queue/badminton_queue.dart' as engine;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
@@ -40,11 +41,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No courts configured.'), findsOneWidget);
     expect(find.text('No players waiting.'), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
 
     states.addError(StateError('session stream failed'));
     await tester.pumpAndSettle();
     expect(find.text('Could not load dashboard. Retry'), findsOneWidget);
   });
+
+  testWidgets(
+    'pages by button and swipe and retains court ID on list changes',
+    (tester) async {
+      final states = StreamController<SessionState?>();
+      addTearDown(states.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStateProvider('session')
+                .overrideWith((ref) => states.stream),
+          ],
+          child: const MaterialApp(
+            home: SessionDashboardScreen(sessionId: 'session'),
+          ),
+        ),
+      );
+
+      final previous = find.byTooltip('Previous court');
+      final next = find.byTooltip('Next court');
+      const first = engine.Court(id: 'first', number: 1);
+      const second = engine.Court(id: 'second', number: 2);
+      const third = engine.Court(id: 'third', number: 3);
+      Future<void> showCourts(List<engine.Court> courts) async {
+        states.add(SessionState(players: [], courts: courts));
+        await tester.pumpAndSettle();
+      }
+
+      await showCourts([first, second, third]);
+      expect(find.text('Court 1'), findsOneWidget);
+      expect(find.text('1 of 3'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(of: previous, matching: find.byType(IconButton)),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(find.text('Court 2'), findsOneWidget);
+      expect(find.text('2 of 3'), findsOneWidget);
+
+      await tester.drag(find.byType(PageView), const Offset(-650, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Court 3'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(of: next, matching: find.byType(IconButton)),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(find.text('Court 2'), findsOneWidget);
+
+      const renumberedSecond = engine.Court(id: 'second', number: 4);
+      await showCourts([first, third, renumberedSecond]);
+      expect(find.text('Court 4'), findsOneWidget);
+      expect(find.text('3 of 3'), findsOneWidget);
+
+      await showCourts([first, third]);
+      expect(find.text('Court 3'), findsOneWidget);
+      expect(find.text('2 of 2'), findsOneWidget);
+
+      await showCourts([first]);
+      expect(find.text('Court 1'), findsOneWidget);
+      expect(previous, findsNothing);
+      expect(next, findsNothing);
+      await tester.drag(find.byType(PageView), const Offset(-650, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Court 1'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'opens from session detail and reflects committed match changes',
@@ -97,13 +178,15 @@ void main() {
 
       const teams = 'Player 0 & Player 1 vs Player 2 & Player 3';
       expect(find.text('Session dashboard'), findsOneWidget);
-      expect(find.text('Available'), findsNWidgets(2));
-      expect(find.text('Unavailable'), findsOneWidget);
-      expect(find.text('Upcoming matches'), findsNWidgets(3));
-      expect(find.text('No upcoming matches.'), findsOneWidget);
+      expect(find.text('Available'), findsOneWidget);
+      expect(find.text('Upcoming matches'), findsOneWidget);
       expect(find.text(teams), findsOneWidget);
       expect(find.text('Player 3'), findsOneWidget);
       expect(clockReads, 0);
+
+      await tester.tap(find.byTooltip('Next court'));
+      await tester.pumpAndSettle();
+      expect(find.text('Court 2'), findsOneWidget);
 
       now = start.add(const Duration(minutes: 2));
       await repository.startMatch(
@@ -112,6 +195,11 @@ void main() {
         matchId: 'start',
         now: start,
       );
+      await tester.pumpAndSettle();
+      expect(find.text('Court 2'), findsOneWidget);
+      expect(find.text('2 of 3'), findsOneWidget);
+      expect(find.text('No players waiting.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous court'));
       await tester.pumpAndSettle();
       expect(find.text('Occupied'), findsOneWidget);
       expect(find.text(teams), findsOneWidget);
@@ -142,7 +230,7 @@ void main() {
         now: now,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Available'), findsNWidgets(2));
+      expect(find.text('Available'), findsOneWidget);
       expect(find.text(teams), findsNothing);
       expect(find.text('03:00 elapsed'), findsNothing);
       expect(find.text('Player 3'), findsOneWidget);
