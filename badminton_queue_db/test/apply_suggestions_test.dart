@@ -84,6 +84,11 @@ void main() {
             status: status,
             origin: origin,
             queuePosition: Value(slot),
+            actualStartAt: Value.absentIfNull(
+              status == MatchStatus.inProgress
+                  ? now.millisecondsSinceEpoch
+                  : null,
+            ),
             expectedDurationSec: 900,
           ),
         );
@@ -98,6 +103,141 @@ void main() {
           ),
         );
   }
+
+  Future<int> version() async =>
+      (await repository.watchSession('session').first)!.version;
+
+  group('reorder court suggestions', () {
+    Future<void> reorder(
+      List<String> ids, {
+      String court = 'court',
+      int version = 1,
+    }) => repository.reorderCourtSuggestions(
+      cmdId: 'reorder',
+      sessionId: 'session',
+      courtId: court,
+      sessionVersion: version,
+      orderedMatchIds: ids,
+      now: now,
+    );
+
+    setUp(() async {
+      await seedMatch('first', slot: 1);
+      await seedMatch('last', slot: 8, firstPlayer: 1);
+      await seedMatch('locked', slot: 2, firstPlayer: 2, locked: true);
+      await seedMatch('manual', slot: 3, origin: MatchOrigin.manual);
+      await seedMatch('confirmed', slot: 4, status: MatchStatus.confirmed);
+      await seedMatch('active', slot: 5, status: MatchStatus.inProgress);
+      await seedMatch('completed', slot: 6, status: MatchStatus.completed);
+      await seedMatch('elsewhere', court: 'second');
+      await seedMatch('foreign-match', court: 'foreign', firstPlayer: 8);
+    });
+
+    test('commits existing positions and ignores replay', () async {
+      final matches = await db.select(db.matches).get();
+      final assignments = await db.select(db.matchPlayers).get();
+      final players = await db.select(db.players).get();
+      await reorder(['last', 'first']);
+      final expected = [
+        for (final row in matches)
+          switch (row.id) {
+            'first' => row.copyWith(queuePosition: 8),
+            'last' => row.copyWith(queuePosition: 1),
+            _ => row,
+          },
+      ];
+      expect(await db.select(db.matches).get(), unorderedEquals(expected));
+      expect(await db.select(db.matchPlayers).get(), assignments);
+      expect(await db.select(db.players).get(), players);
+      expect(await version(), 2);
+      final events = await db.select(db.sessionEvents).get();
+      final event = events.singleWhere((row) => row.cmdId == 'reorder');
+      expect(event.kind, SessionCommandKind.reorderCourtSuggestions);
+      expect(event.sessionId, 'session');
+      expect(event.occurredAt, now.millisecondsSinceEpoch);
+
+      await reorder(['first', 'last']);
+      expect(await db.select(db.matches).get(), unorderedEquals(expected));
+      expect(await db.select(db.sessionEvents).get(), events);
+      expect(await version(), 2);
+    });
+
+    test(
+      'rejects incomplete, duplicate, protected, foreign and stale input',
+      () async {
+        final matches = await db.select(db.matches).get();
+        final events = await db.select(db.sessionEvents).get();
+        for (final ids in [
+          <String>[],
+          ['first'],
+          ['first', 'first'],
+          ['first', 'last', 'elsewhere'],
+          for (final id in [
+            'locked',
+            'manual',
+            'confirmed',
+            'active',
+            'completed',
+            'elsewhere',
+            'foreign-match',
+            'missing',
+          ])
+            ['first', id],
+        ]) {
+          await expectLater(reorder(ids), throwsStateError);
+        }
+        await expectLater(
+          reorder(['foreign-match'], court: 'foreign'),
+          throwsStateError,
+        );
+        await expectLater(
+          reorder(['last', 'first'], version: 0),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('stale'),
+            ),
+          ),
+        );
+        expect(await db.select(db.matches).get(), matches);
+        expect(await db.select(db.sessionEvents).get(), events);
+        expect(await version(), 1);
+        await reorder(['last', 'first']);
+        expect(await version(), 2);
+      },
+    );
+
+    test(
+      'audit failure rolls back positions, version and command claim',
+      () async {
+        final matches = await db.select(db.matches).get();
+        final events = await db.select(db.sessionEvents).get();
+        await db.customStatement("""
+        CREATE TRIGGER reject_reorder_event BEFORE INSERT ON session_events
+        WHEN NEW.cmd_id = 'reorder'
+        BEGIN SELECT RAISE(ABORT, 'test audit failure'); END
+      """);
+        await expectLater(
+          reorder(['last', 'first']),
+          throwsA(
+            isA<SqliteException>().having(
+              (error) => error.message,
+              'message',
+              contains('test audit failure'),
+            ),
+          ),
+        );
+        expect(await db.select(db.matches).get(), matches);
+        expect(await db.select(db.sessionEvents).get(), events);
+        expect(await version(), 1);
+
+        await db.customStatement('DROP TRIGGER reject_reorder_event');
+        await reorder(['last', 'first']);
+        expect(await version(), 2);
+      },
+    );
+  });
 
   MatchProposal proposal({
     String court = 'court',
@@ -125,9 +265,6 @@ void main() {
     plan: plan,
     now: now,
   );
-
-  Future<int> version() async =>
-      (await repository.watchSession('session').first)!.version;
 
   ManualMatchApproval review({
     int revision = 0,
