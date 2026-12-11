@@ -23,6 +23,30 @@ final finalizedBillingProvider = FutureProvider.autoDispose
       return repository.getFinalizedBilling(sessionId);
     }, retry: (_, _) => null);
 
+typedef PaymentSummary = ({
+  List<PaymentBalance> balances,
+  BigInt collected,
+  BigInt outstanding,
+});
+
+final paymentSummaryProvider = FutureProvider.autoDispose
+    .family<PaymentSummary, String>((ref, sessionId) async {
+      final repository = await ref.watch(sessionRepositoryProvider.future);
+      final balances = await repository.getPaymentBalances(sessionId);
+      if (balances == null) throw StateError('Billing is not finalized');
+      var collected = BigInt.zero;
+      var outstanding = BigInt.zero;
+      for (final balance in balances) {
+        collected += BigInt.from(balance.paidCentavos);
+        outstanding += BigInt.from(balance.outstandingCentavos);
+      }
+      return (
+        balances: balances,
+        collected: collected,
+        outstanding: outstanding,
+      );
+    }, retry: (_, _) => null);
+
 final expenseCommandsProvider = NotifierProvider<ExpenseCommands, void>(
   ExpenseCommands.new,
 );
@@ -32,6 +56,23 @@ class ExpenseCommands extends Notifier<void> {
 
   @override
   void build() {}
+
+  Future<void> recordPayment({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required int amountCentavos,
+  }) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.recordPayment(
+      cmdId: cmdId,
+      sessionId: sessionId,
+      membershipId: membershipId,
+      amountCentavos: amountCentavos,
+      now: DateTime.now().toUtc(),
+    );
+    ref.invalidate(paymentSummaryProvider(sessionId));
+  }
 
   Future<void> finalizeBilling(String sessionId) async {
     final repository = await ref.read(sessionRepositoryProvider.future);

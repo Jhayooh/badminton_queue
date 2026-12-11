@@ -18,6 +18,15 @@ int? parseBillingCount(String input) {
   return count != null && count > 0 ? count : null;
 }
 
+String? validatePaymentAmount(String input, int outstandingCentavos) {
+  final amount = parseExpenseCentavos(input);
+  if (amount == null || amount <= 0) {
+    return 'Enter a positive peso amount with up to 2 decimals.';
+  }
+  if (amount > outstandingCentavos) return 'Amount exceeds the balance.';
+  return null;
+}
+
 String formatExpenseInput(int centavos) =>
     '${centavos ~/ 100}.${(centavos % 100).toString().padLeft(2, '0')}';
 String? describeBillingDifference(BigInt? difference) {

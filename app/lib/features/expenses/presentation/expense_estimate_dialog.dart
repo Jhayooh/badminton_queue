@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/expense_input.dart';
 import '../domain/expense_providers.dart';
 import 'early_leaver_policy_dialog.dart';
+import 'record_payment_dialog.dart';
 
 class ExpenseEstimateDialog extends ConsumerWidget {
   const ExpenseEstimateDialog({super.key, required this.sessionId});
@@ -31,7 +32,7 @@ class ExpenseEstimateDialog extends ConsumerWidget {
           ? _estimateDialog(context, ref)
           : _dialog(
               context,
-              _snapshotContent(snapshot),
+              _snapshotContent(context, ref, snapshot),
               title: 'Finalized billing',
             ),
     );
@@ -111,7 +112,11 @@ class ExpenseEstimateDialog extends ConsumerWidget {
     );
   }
 
-  Widget _snapshotContent(FinalizedBilling snapshot) => ListBody(
+  Widget _snapshotContent(
+    BuildContext context,
+    WidgetRef ref,
+    FinalizedBilling snapshot,
+  ) => ListBody(
     children: [
       Text('Court rental: ${formatPeso(snapshot.courtTotal)}'),
       Text('Shuttlecocks: ${formatPeso(snapshot.shuttleTotal)}'),
@@ -125,8 +130,49 @@ class ExpenseEstimateDialog extends ConsumerWidget {
       if (snapshot.surplusCentavos > BigInt.zero)
         Text('Surplus: ${formatBillingTotal(snapshot.surplusCentavos)}'),
       const Divider(),
-      for (final due in snapshot.dues)
-        Text('${due.playerName}: ${formatPeso(due.adjustedCentavos)}'),
+      ref
+          .watch(paymentSummaryProvider(sessionId))
+          .when(
+            skipLoadingOnRefresh: false,
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, _) => TextButton(
+              onPressed: () =>
+                  ref.invalidate(paymentSummaryProvider(sessionId)),
+              child: const Text('Could not load payment balances. Retry'),
+            ),
+            data: (summary) => ListBody(
+              children: [
+                Text('Collected: ${formatBillingTotal(summary.collected)}'),
+                Text('Outstanding: ${formatBillingTotal(summary.outstanding)}'),
+                for (final balance in summary.balances) ...[
+                  const Divider(),
+                  Text(balance.due.playerName),
+                  Text('Due: ${formatPeso(balance.due.adjustedCentavos)}'),
+                  Text('Paid: ${formatPeso(balance.paidCentavos)}'),
+                  Text('Remaining: ${formatPeso(balance.outstandingCentavos)}'),
+                  Text(switch (balance.status) {
+                    PaymentStatus.unpaid => 'Unpaid',
+                    PaymentStatus.partial => 'Partially paid',
+                    PaymentStatus.paid => 'Paid',
+                  }),
+                  if (balance.outstandingCentavos > 0)
+                    TextButton(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => RecordPaymentDialog(
+                          sessionId: sessionId,
+                          balance: balance,
+                        ),
+                      ),
+                      child: Text(
+                        'Record payment for ${balance.due.playerName}',
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
     ],
   );
 

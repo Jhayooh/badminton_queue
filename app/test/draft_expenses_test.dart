@@ -190,7 +190,8 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(find.text('Finalized billing'), findsOneWidget);
-      expect(find.text('Alex: \u20b125.09'), findsOneWidget);
+      expect(find.text('Alex'), findsOneWidget);
+      expect(find.text('Due: \u20b125.09'), findsOneWidget);
       expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
       expect(find.text('Finalize billing'), findsNothing);
 
@@ -230,7 +231,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Finalized billing'), findsOneWidget);
       expect(find.text('Total: \u20b120.01'), findsOneWidget);
-      expect(find.text('Alex: \u20b125.09'), findsOneWidget);
+      expect(find.text('Alex'), findsOneWidget);
+      expect(find.text('Due: \u20b125.09'), findsOneWidget);
       expect(find.text('Surplus: \u20b15.08'), findsOneWidget);
       expect(find.textContaining('Blake'), findsNothing);
     },
