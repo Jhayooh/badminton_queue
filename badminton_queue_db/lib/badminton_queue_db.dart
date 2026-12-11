@@ -13,6 +13,7 @@ export 'package:badminton_queue/badminton_queue.dart'
         MatchOrigin,
         MatchStatus,
         MatchValidation,
+        PaymentStatus,
         SchedulingConfig,
         SessionState,
         SkillLevel;
@@ -293,11 +294,29 @@ class BillingSnapshots extends Table {
   Set<Column<Object>> get primaryKey => {sessionId};
 }
 
+@TableIndex(name: 'payment_transactions_session', columns: {#sessionId})
+class PaymentTransactions extends Table {
+  TextColumn get cmdId => text().references(AppliedCommands, #cmdId)();
+  TextColumn get sessionId => text().references(BillingSnapshots, #sessionId)();
+  TextColumn get membershipId => text()();
+  IntColumn get amountCentavos => integer()();
+  IntColumn get recordedAt => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {cmdId};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK (typeof(amount_centavos) = 'integer' AND amount_centavos > 0)",
+  ];
+}
+
 @DriftDatabase(
   include: {
     'src/rental_guards.drift',
     'src/match_assignment_guards.drift',
     'src/billing_snapshot_guards.drift',
+    'src/payment_transaction_guards.drift',
   },
   tables: [
     Players,
@@ -315,13 +334,14 @@ class BillingSnapshots extends Table {
     CourtExpenses,
     BillingMembers,
     BillingSnapshots,
+    PaymentTransactions,
   ],
 )
 class CourtQueueDatabase extends _$CourtQueueDatabase {
   CourtQueueDatabase(super.executor);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -441,6 +461,13 @@ class CourtQueueDatabase extends _$CourtQueueDatabase {
         await migrator.createTrigger(billingSnapshotRejectReplacement);
         await migrator.createTrigger(billingSnapshotRejectUpdate);
         await migrator.createTrigger(billingSnapshotRejectDelete);
+      }
+      if (from < 15) {
+        await migrator.createTable(paymentTransactions);
+        await migrator.createIndex(paymentTransactionsSession);
+        await migrator.createTrigger(paymentTransactionRejectReplacement);
+        await migrator.createTrigger(paymentTransactionRejectUpdate);
+        await migrator.createTrigger(paymentTransactionRejectDelete);
       }
     }),
     beforeOpen: (_) async {
