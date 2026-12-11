@@ -937,6 +937,7 @@ class SessionRepository {
           ),
       ]),
       matches: await _readMatches(sessionId),
+      version: rows.first.readTable(sessions).version,
       defaultMatchDuration: Duration(
         minutes: rows.first.readTable(sessions).defaultMatchDurationMinutes,
       ),
@@ -988,6 +989,7 @@ class SessionRepository {
           pausedAt: _utcTime(match.pausedAt),
           pausedTotalMs: match.pausedTotalMs,
           expectedDurationSec: match.expectedDurationSec,
+          hasLockedAssignments: members.any((member) => member.isLocked),
         ),
     ]);
   }

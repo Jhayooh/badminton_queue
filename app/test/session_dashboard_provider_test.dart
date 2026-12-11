@@ -159,7 +159,7 @@ void main() {
         true,
         false,
       ]);
-      expect(_upcoming(initial.courts[0]), ['start', 'a', 'z']);
+      expect(_upcoming(initial.courts[0]), ['suggested', 'start', 'a', 'z']);
       expect(_upcoming(initial.courts[1]), ['other']);
       expect(_upcoming(initial.courts[2]), isEmpty);
       expect(initial.waitingPlayers.map((player) => player.id), [
@@ -168,10 +168,7 @@ void main() {
         'member-2',
         'member-3',
       ]);
-      expect(
-        initial.courts[0].upcomingMatches.first.teamA,
-        'Player 0 & Player 1',
-      );
+      expect(initial.courts[0].upcomingMatches[1].teamA, 'Player 0 & Player 1');
 
       final playing = await observe(
         (dashboard) => dashboard.courts.first.activeMatch?.id == 'start',
@@ -187,7 +184,7 @@ void main() {
       expect(active.teamB, 'Player 2 & Player 3');
       expect(active.elapsed, const Duration(minutes: 2));
       expect(playing.courts.first.isAvailable, isFalse);
-      expect(_upcoming(playing.courts.first), ['a', 'z']);
+      expect(_upcoming(playing.courts.first), ['suggested', 'a', 'z']);
       expect(playing.courts[1].activeMatch, isNull);
       expect(_upcoming(playing.courts[1]), ['other']);
       expect(playing.waitingPlayers, isEmpty);
@@ -195,7 +192,7 @@ void main() {
       final completed = await observe(
         (dashboard) =>
             dashboard.courts.first.isAvailable &&
-            _upcoming(dashboard.courts.first).length == 2,
+            _upcoming(dashboard.courts.first).length == 3,
         () => repository.completeMatch(
           cmdId: 'complete-match',
           sessionId: 'session',
@@ -204,7 +201,7 @@ void main() {
         ),
       );
       expect(completed.courts.first.activeMatch, isNull);
-      expect(_upcoming(completed.courts.first), ['a', 'z']);
+      expect(_upcoming(completed.courts.first), ['suggested', 'a', 'z']);
       expect(_upcoming(completed.courts[1]), ['other']);
       expect(completed.waitingPlayers.length, 4);
     },
