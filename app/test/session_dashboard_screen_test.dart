@@ -21,6 +21,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/dashboard_fixture.dart';
 
 void main() {
+  testWidgets('standalone court fallbacks show availability and empty queues', (
+    tester,
+  ) async {
+    for (final isOperational in [true, false]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CourtFallback(
+              court: CourtDashboard(
+                id: 'empty',
+                number: 3,
+                isOperational: isOperational,
+                activeMatch: null,
+                upcomingMatches: const [],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Court 3').hitTestable(), findsOneWidget);
+      expect(
+        find.text(isOperational ? 'Available' : 'Unavailable').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('No upcoming matches.').hitTestable(), findsOneWidget);
+    }
+  });
+
   testWidgets('court fallback shows the same match data in both layouts', (
     tester,
   ) async {
@@ -80,7 +109,9 @@ void main() {
         'Eva & Fay vs Gil & Hal',
       ]) {
         expect(
-          find.descendant(of: fallback, matching: find.text(label)).hitTestable(),
+          find
+              .descendant(of: fallback, matching: find.text(label))
+              .hitTestable(),
           findsOneWidget,
         );
       }
