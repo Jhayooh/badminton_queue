@@ -14,13 +14,26 @@ import 'manual_match_screen.dart';
 import 'match_elapsed.dart';
 
 class LiveMatchesScreen extends ConsumerWidget {
-  const LiveMatchesScreen({super.key, required this.sessionId});
+  const LiveMatchesScreen({super.key, required this.sessionId, this.courtId});
 
   final String sessionId;
+  final String? courtId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final matches = ref.watch(liveMatchesProvider(sessionId));
+    final courtId = this.courtId;
+    final matches = courtId == null
+        ? ref.watch(liveMatchesProvider(sessionId))
+        : ref.watch(courtLiveMatchesProvider((sessionId, courtId)));
+    final court = courtId == null
+        ? null
+        : ref
+              .watch(sessionStateProvider(sessionId))
+              .asData
+              ?.value
+              ?.courts
+              .where((court) => court.id == courtId)
+              .firstOrNull;
     final completing = ref.watch(matchCompletionProvider);
     final starting = ref.watch(matchStartProvider);
     final pausing = ref.watch(matchPauseProvider);
@@ -28,9 +41,15 @@ class LiveMatchesScreen extends ConsumerWidget {
     final writing = ref.watch(matchWriteProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live matches'),
+        title: Text(
+          courtId == null
+              ? 'Live matches'
+              : court == null
+              ? 'Court details'
+              : 'Court ${court.number}',
+        ),
         actions: [
-          if (matches.asData?.value != null)
+          if (courtId == null && matches.asData?.value != null)
             TextButton(
               onPressed: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
@@ -53,11 +72,25 @@ class LiveMatchesScreen extends ConsumerWidget {
           if (rows == null) {
             return const Center(child: Text('Session not found.'));
           }
-          if (rows.isEmpty) {
+          if (courtId != null && court == null) {
+            return const Center(child: Text('Court not found.'));
+          }
+          if (courtId == null && rows.isEmpty) {
             return const Center(child: Text('No live matches.'));
           }
           return ListView(
             children: [
+              if (court != null)
+                ListTile(
+                  title: Text(
+                    !court.isOperational
+                        ? 'Unavailable'
+                        : rows.any((match) => match.isActive)
+                        ? 'Occupied'
+                        : 'Available',
+                  ),
+                ),
+              if (rows.isEmpty) const ListTile(title: Text('No live matches.')),
               for (final match in rows)
                 ListTile(
                   key: ValueKey(match.id),
@@ -93,8 +126,8 @@ class LiveMatchesScreen extends ConsumerWidget {
                           match,
                           writing.contains(match.id),
                         )
-                      else if (match.isConfirmed) ...[
-                        const Text('Confirmed'),
+                      else if (match.isConfirmed || match.isReady) ...[
+                        Text(match.isReady ? 'Ready' : 'Confirmed'),
                         if (starting[match.id] == MatchStartStatus.failed)
                           const Text('Could not start match.'),
                         TextButton(

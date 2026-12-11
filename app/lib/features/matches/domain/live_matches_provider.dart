@@ -72,16 +72,30 @@ final _liveMatchSnapshotTimeProvider = Provider.autoDispose
     });
 
 final liveMatchesProvider = Provider.autoDispose
-    .family<AsyncValue<List<LiveMatchRow>?>, String>((ref, sessionId) {
+    .family<AsyncValue<List<LiveMatchRow>?>, String>(
+      (ref, sessionId) => ref.watch(_liveMatchesProvider((sessionId, null))),
+    );
+
+final courtLiveMatchesProvider = Provider.autoDispose
+    .family<AsyncValue<List<LiveMatchRow>?>, (String, String)>(
+      (ref, key) => ref.watch(_liveMatchesProvider(key)),
+    );
+
+final _liveMatchesProvider = Provider.autoDispose
+    .family<AsyncValue<List<LiveMatchRow>?>, (String, String?)>((ref, key) {
+      final (sessionId, courtId) = key;
       final snapshot = ref.watch(sessionStateProvider(sessionId));
       return snapshot.whenData((session) {
         if (session == null) return null;
         final visible = session.matches
+            .where((match) => courtId == null || match.courtId == courtId)
             .where(
               (match) =>
+                  (courtId != null && match.status == MatchStatus.ready) ||
                   match.isActive ||
                   (match.status == MatchStatus.confirmed &&
-                      (match.origin == MatchOrigin.manual ||
+                      (courtId != null ||
+                          match.origin == MatchOrigin.manual ||
                           (match.courtId != null &&
                               match.teamA.length == 2 &&
                               match.teamB.length == 2))) ||
@@ -121,6 +135,7 @@ final liveMatchesProvider = Provider.autoDispose
                 LiveMatchRow(
                   id: match.id,
                   isConfirmed: match.status == MatchStatus.confirmed,
+                  isReady: match.status == MatchStatus.ready,
                   isSuggested: match.isAutoSuggestion,
                   courtId: match.courtId,
                   suggestionPreview:
@@ -172,6 +187,7 @@ class LiveMatchRow {
     required this.expectedDuration,
     this.isConfirmed = false,
     this.isSuggested = false,
+    this.isReady = false,
     this.courtId,
     this.suggestionPreview,
     this.suggestionOptionsFailed = false,
@@ -186,6 +202,9 @@ class LiveMatchRow {
   final Duration expectedDuration;
   final bool isConfirmed;
   final bool isSuggested;
+  final bool isReady;
+
+  bool get isActive => !isConfirmed && !isReady && !isSuggested;
   final String? courtId;
   final ManualMatchPreview? suggestionPreview;
   final bool suggestionOptionsFailed;

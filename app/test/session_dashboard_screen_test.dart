@@ -5,6 +5,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
+import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
 import 'package:drift/native.dart';
@@ -16,6 +17,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/dashboard_fixture.dart';
 
 void main() {
+  testWidgets('court details handle an initially missing court ID', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionStateProvider('session').overrideWith(
+            (ref) => Stream.value(
+              const SessionState(
+                players: [],
+                courts: [engine.Court(id: 'another-court', number: 1)],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: LiveMatchesScreen(sessionId: 'session', courtId: 'missing'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Court not found.'), findsOneWidget);
+    expect(find.text('Court 1'), findsNothing);
+  });
+
   testWidgets('dashboard shows loading, missing, empty and error states', (
     tester,
   ) async {
@@ -117,7 +144,18 @@ void main() {
       expect(find.text('Court 3'), findsOneWidget);
       expect(find.text('2 of 2'), findsOneWidget);
 
+      await tester.tap(find.text('Court details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Court 3'), findsOneWidget);
+      const renumberedThird = engine.Court(id: 'third', number: 5);
+      const replacement = engine.Court(id: 'replacement', number: 3);
+      await showCourts([first, replacement, renumberedThird]);
+      expect(find.widgetWithText(AppBar, 'Court 5'), findsOneWidget);
+      await showCourts([first, replacement]);
+      expect(find.text('Court not found.'), findsOneWidget);
       await showCourts([first]);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Court 1'), findsOneWidget);
       expect(previous, findsNothing);
       expect(next, findsNothing);
@@ -188,13 +226,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Court 2'), findsOneWidget);
 
-      now = start.add(const Duration(minutes: 2));
-      await repository.startMatch(
-        cmdId: 'start',
-        sessionId: 'session',
-        matchId: 'start',
-        now: start,
+      await tester.tap(find.text('Court details'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Court 2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('other')), findsOneWidget);
+      expect(find.byKey(const ValueKey('start')), findsNothing);
+      expect(find.text(teams), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Previous court'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Court details'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Court 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('other')), findsNothing);
+      final match = find.byKey(const ValueKey('start'));
+      expect(
+        find.descendant(of: match, matching: find.text(teams)),
+        findsOneWidget,
       );
+      await tester.tap(
+        find.descendant(of: match, matching: find.text('Start match')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: match, matching: find.text('Pause match')),
+        findsOneWidget,
+      );
+      expect(find.text('Occupied'), findsOneWidget);
+      final persisted = await (database.select(
+        database.matches,
+      )..where((row) => row.id.equals('start'))).getSingle();
+      expect(persisted.status, MatchStatus.inProgress);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Next court'));
+      now = start.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Court 2'), findsOneWidget);
       expect(find.text('2 of 3'), findsOneWidget);
