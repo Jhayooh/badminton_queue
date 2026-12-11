@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../matches/presentation/live_matches_screen.dart';
 import '../../matches/presentation/match_elapsed.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/session_dashboard_provider.dart';
@@ -51,6 +52,14 @@ class SessionDashboardScreen extends ConsumerWidget {
                 child: _CourtPager(
                   key: ValueKey(sessionId),
                   courts: data.courts,
+                  onOpenCourt: (court) => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => LiveMatchesScreen(
+                        sessionId: sessionId,
+                        courtId: court.id,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               const Divider(),
@@ -64,9 +73,14 @@ class SessionDashboardScreen extends ConsumerWidget {
 }
 
 class _CourtPager extends StatefulWidget {
-  const _CourtPager({super.key, required this.courts});
+  const _CourtPager({
+    super.key,
+    required this.courts,
+    required this.onOpenCourt,
+  });
 
   final List<CourtDashboard> courts;
+  final ValueChanged<CourtDashboard> onOpenCourt;
 
   @override
   State<_CourtPager> createState() => _CourtPagerState();
@@ -132,6 +146,10 @@ class _CourtPagerState extends State<_CourtPager> {
               ),
             ],
           ),
+        TextButton(
+          onPressed: () => widget.onOpenCourt(courts[_index]),
+          child: const Text('Court details'),
+        ),
         Expanded(
           child: PageView.builder(
             key: ObjectKey(_controller),
