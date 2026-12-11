@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sessions/domain/session_providers.dart';
-import '../../sessions/presentation/session_end.dart';
 import '../domain/waiting_queue_provider.dart';
+import 'waiting_player_tile.dart';
 
 class QueueScreen extends ConsumerWidget {
   const QueueScreen({super.key, required this.sessionId});
@@ -36,22 +36,10 @@ class QueueScreen extends ConsumerWidget {
             itemCount: players.length,
             itemBuilder: (context, index) {
               final player = players[index];
-              final elapsed = player.elapsedWait(now);
-              final attendance = player.attendance;
-              final departure = player.expectedDeparture;
-              return ListTile(
+              return WaitingPlayerTile(
                 key: ValueKey(player.id),
-                title: Text(player.name),
-                subtitle: Text(
-                  [
-                    'Skill ${player.skill} · ${attendance[0].toUpperCase()}${attendance.substring(1)}',
-                    elapsed == null
-                        ? 'Wait time unavailable'
-                        : 'Waiting ${elapsed.inMinutes} min',
-                    if (departure != null)
-                      'Expected departure ${formatSessionEnd(context, departure)}',
-                  ].join('\n'),
-                ),
+                player: player,
+                now: now,
               );
             },
           );
