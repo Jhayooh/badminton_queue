@@ -94,7 +94,7 @@ Work **one phase at a time**. Update the Status column through the phase-complet
 | 2 | Drift DB package: tables, indexes, migrations, DAOs, repos, transactional ops, row→SessionState mapper, DB tests | done |
 | 3 | App shell: Riverpod, GoRouter, session/player CRUD, queue | done |
 | 4 | Live matches: timers, completion, overtime, restart recovery | done |
-| 5 | Expenses and payments UI, finalization | |
+| 5 | Expenses and payments UI, finalization | done |
 | 6 | Isometric court, dashboard, tablet layout, drag-and-drop | |
 | 7 | Statistics and reports | |
 | 8 | Backup/restore, reliability, migration tests | |
