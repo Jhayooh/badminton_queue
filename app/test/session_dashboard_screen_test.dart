@@ -76,6 +76,59 @@ void main() {
   });
 
   testWidgets(
+    'upcoming matches sheet shows loading, empty, missing and error states',
+    (tester) async {
+      final states = StreamController<SessionState?>();
+      addTearDown(states.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStateProvider('session')
+                .overrideWith((ref) => states.stream),
+          ],
+          child: const MaterialApp(
+            home: SessionDashboardScreen(sessionId: 'session'),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Show upcoming matches'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      states.add(
+        const SessionState(
+          players: [],
+          courts: [engine.Court(id: 'first', number: 1)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: sheet, matching: find.text('No upcoming matches.')),
+        findsOneWidget,
+      );
+
+      states.add(null);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: sheet, matching: find.text('Session not found.')),
+        findsOneWidget,
+      );
+
+      states.addError(StateError('session stream failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not load upcoming matches.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'pages by button and swipe and retains court ID on list changes',
     (tester) async {
       final states = StreamController<SessionState?>();
@@ -221,6 +274,49 @@ void main() {
       expect(find.text(teams), findsOneWidget);
       expect(find.text('Player 3'), findsOneWidget);
       expect(clockReads, 0);
+
+      await tester.tap(find.byTooltip('Show upcoming matches'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      Finder inSheet(Finder matching) =>
+          find.descendant(of: sheet, matching: matching);
+      final rows = inSheet(find.byType(ListTile));
+      expect(
+        tester
+            .widgetList<ListTile>(rows)
+            .map(
+              (tile) => switch (tile.key) {
+                ValueKey<String>(:final value) => value,
+                _ => (tile.title! as Text).data,
+              },
+            ),
+        ['Upcoming matches', 'Court 1', 'start', 'a', 'z', 'Court 2', 'other'],
+      );
+      final upcoming = inSheet(find.byKey(const ValueKey('start')));
+      expect(
+        find.descendant(of: upcoming, matching: find.text(teams)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: upcoming, matching: find.text('Confirmed')),
+        findsOneWidget,
+      );
+      expect(inSheet(find.text('Ready')), findsNWidgets(2));
+
+      await repository.cancelMatch(
+        cmdId: 'cancel-z',
+        sessionId: 'session',
+        matchId: 'z',
+        now: start,
+      );
+      await tester.pumpAndSettle();
+      expect(inSheet(find.byKey(const ValueKey('z'))), findsNothing);
+      expect(upcoming, findsOneWidget);
+      expect(inSheet(find.byKey(const ValueKey('other'))), findsOneWidget);
+      await tester.tap(find.byTooltip('Close upcoming matches'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text('Session dashboard'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Next court'));
       await tester.pumpAndSettle();

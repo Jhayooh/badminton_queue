@@ -1,3 +1,4 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart' show MatchStatus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../matches/domain/live_matches_provider.dart';
@@ -48,6 +49,7 @@ final sessionDashboardProvider = Provider.autoDispose
                     id: match.id,
                     teamA: teamNames(match.teamA),
                     teamB: teamNames(match.teamB),
+                    status: match.status,
                   ),
                 );
           }
@@ -101,9 +103,11 @@ class UpcomingCourtMatch {
     required this.id,
     required this.teamA,
     required this.teamB,
+    required this.status,
   });
 
   final String id;
   final String teamA;
   final String teamB;
+  final MatchStatus status;
 }
