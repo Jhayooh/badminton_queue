@@ -158,6 +158,16 @@ void main() {
     now: _now.toLocal(),
   );
 
+  Future<void> expectAppendOnly(CourtQueueDatabase database) async {
+    for (final sql in [
+      'UPDATE payment_transactions SET amount_centavos = 2',
+      'DELETE FROM payment_transactions',
+      'INSERT OR REPLACE INTO payment_transactions SELECT * FROM payment_transactions',
+    ]) {
+      await expectLater(database.customStatement(sql), _rentalConflict);
+    }
+  }
+
   test('v14 snapshots accept append-only payments after migration', () async {
     final dir = await Directory.systemTemp.createTemp('payments_');
     addTearDown(() => dir.delete(recursive: true));
@@ -195,13 +205,7 @@ void main() {
     expect(partial.outstandingCentavos, due - 1);
     expect(partial.status, PaymentStatus.partial);
     await pay(repository, 'full', due - 1);
-    for (final sql in [
-      'UPDATE payment_transactions SET amount_centavos = 2',
-      'DELETE FROM payment_transactions',
-      'INSERT OR REPLACE INTO payment_transactions SELECT * FROM payment_transactions',
-    ]) {
-      await expectLater(database.customStatement(sql), _rentalConflict);
-    }
+    await expectAppendOnly(database);
     await database.close();
     database = CourtQueueDatabase(NativeDatabase(file));
     repository = SessionRepository(database);
@@ -297,6 +301,7 @@ void main() {
         throwsArgumentError,
       );
       await Future.wait([first, second]);
+      await expectAppendOnly(database);
       expect(
         (await repository.getPaymentBalances('session'))!.first.status,
         PaymentStatus.paid,
