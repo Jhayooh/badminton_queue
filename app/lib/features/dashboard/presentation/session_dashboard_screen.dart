@@ -96,6 +96,7 @@ class SessionDashboardScreen extends ConsumerWidget {
                     : _CourtPager(
                         key: ValueKey(sessionId),
                         courts: data.courts,
+                        isCompact: !isWide,
                         onOpenCourt: (court) =>
                             Navigator.of(context).push<void>(
                               MaterialPageRoute(
@@ -164,10 +165,12 @@ class _CourtPager extends StatefulWidget {
   const _CourtPager({
     super.key,
     required this.courts,
+    required this.isCompact,
     required this.onOpenCourt,
   });
 
   final List<CourtDashboard> courts;
+  final bool isCompact;
   final ValueChanged<CourtDashboard> onOpenCourt;
 
   @override
@@ -208,36 +211,55 @@ class _CourtPagerState extends State<_CourtPager> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildPager);
+
+  Widget _buildPager(BuildContext context, BoxConstraints constraints) {
     final courts = widget.courts;
+    // Leave room for the scrollable court summary when height is limited.
+    final useIconForDetails =
+        widget.isCompact &&
+        constraints.maxHeight < 3 * kMinInteractiveDimension;
+    void openDetails() => widget.onOpenCourt(courts[_index]);
+
     return Column(
       children: [
-        if (courts.length > 1)
+        if (courts.length > 1 || useIconForDetails)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(
-                tooltip: 'Previous court',
-                onPressed: _index > 0 ? () => _goToPage(_index - 1) : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Semantics(
-                liveRegion: true,
-                child: Text('${_index + 1} of ${courts.length}'),
-              ),
-              IconButton(
-                tooltip: 'Next court',
-                onPressed: _index < courts.length - 1
-                    ? () => _goToPage(_index + 1)
-                    : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
+              if (courts.length > 1) ...[
+                IconButton(
+                  tooltip: 'Previous court',
+                  onPressed: _index > 0 ? () => _goToPage(_index - 1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Flexible(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text('${_index + 1} of ${courts.length}'),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next court',
+                  onPressed: _index < courts.length - 1
+                      ? () => _goToPage(_index + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+              if (useIconForDetails)
+                IconButton(
+                  tooltip: 'Court details',
+                  onPressed: openDetails,
+                  icon: const Icon(Icons.info_outline),
+                ),
             ],
           ),
-        TextButton(
-          onPressed: () => widget.onOpenCourt(courts[_index]),
-          child: const Text('Court details'),
-        ),
+        if (!useIconForDetails)
+          TextButton(
+            onPressed: openDetails,
+            child: const Text('Court details'),
+          ),
         Expanded(
           child: PageView.builder(
             key: ObjectKey(_controller),

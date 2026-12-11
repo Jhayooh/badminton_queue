@@ -161,6 +161,84 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('compact pager actions at 320 by 200 with 2x text', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 200));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionStateProvider('session').overrideWith(
+            (ref) => Stream.value(
+              const SessionState(
+                players: [],
+                courts: [
+                  engine.Court(id: 'first', number: 1),
+                  engine.Court(id: 'second', number: 2),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const SessionDashboardScreen(sessionId: 'session'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final pager = find.byType(PageView);
+    final previous = find.byTooltip('Previous court').hitTestable();
+    final next = find.byTooltip('Next court').hitTestable();
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(next, findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+
+    final upcoming = find.descendant(
+      of: pager,
+      matching: find.text('Upcoming matches'),
+    );
+    await Scrollable.ensureVisible(tester.element(upcoming), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(upcoming.hitTestable(), findsOneWidget);
+    expect(previous, findsOneWidget);
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2'), findsOneWidget);
+
+    await tester.drag(pager, const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+
+    final details = find.byTooltip('Court details').hitTestable();
+    expect(details, findsOneWidget);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Court 2'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+
+    await tester.binding.setSurfaceSize(const Size(840, 200));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+    expect(find.text('Court details').hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 200));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+    expect(details, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('court details handle an initially missing court ID', (
     tester,
   ) async {
