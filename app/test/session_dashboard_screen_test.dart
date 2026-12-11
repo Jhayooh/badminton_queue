@@ -197,8 +197,19 @@ void main() {
     final pager = find.byType(PageView);
     final previous = find.byTooltip('Previous court').hitTestable();
     final next = find.byTooltip('Next court').hitTestable();
+    final details = find.byTooltip('Court details').hitTestable();
+
+    void checkControl(Finder finder, String tooltip, {required bool enabled}) {
+      expect(finder, findsOneWidget);
+      final data = tester.getSemantics(finder).getSemanticsData();
+      expect(data.tooltip, tooltip);
+      expect(data.hasAction(SemanticsAction.tap), enabled);
+    }
+
     expect(find.text('1 of 2'), findsOneWidget);
-    expect(next, findsOneWidget);
+    checkControl(previous, 'Previous court', enabled: false);
+    checkControl(next, 'Next court', enabled: true);
+    checkControl(details, 'Court details', enabled: true);
     await tester.tap(next);
     await tester.pumpAndSettle();
     expect(find.text('2 of 2'), findsOneWidget);
@@ -210,7 +221,8 @@ void main() {
     await Scrollable.ensureVisible(tester.element(upcoming), alignment: 0.5);
     await tester.pumpAndSettle();
     expect(upcoming.hitTestable(), findsOneWidget);
-    expect(previous, findsOneWidget);
+    checkControl(previous, 'Previous court', enabled: true);
+    checkControl(next, 'Next court', enabled: false);
     await tester.tap(previous);
     await tester.pumpAndSettle();
     expect(find.text('1 of 2'), findsOneWidget);
@@ -219,7 +231,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 of 2'), findsOneWidget);
 
-    final details = find.byTooltip('Court details').hitTestable();
     expect(details, findsOneWidget);
     await tester.tap(details);
     await tester.pumpAndSettle();
