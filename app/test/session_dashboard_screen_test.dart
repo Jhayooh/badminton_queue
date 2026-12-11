@@ -106,6 +106,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('wide dashboard actions at 840 by 200 with 2x text', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(840, 200));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDashboardProvider('session').overrideWith(
+            (ref) => const AsyncData(
+              SessionDashboard(
+                courts: [
+                  CourtDashboard(
+                    id: 'one',
+                    number: 1,
+                    isOperational: true,
+                    activeMatch: null,
+                    upcomingMatches: [],
+                  ),
+                  CourtDashboard(
+                    id: 'two',
+                    number: 2,
+                    isOperational: true,
+                    activeMatch: null,
+                    upcomingMatches: [],
+                  ),
+                ],
+                waitingPlayers: [],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const SessionDashboardScreen(sessionId: 'session'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Court details').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Next court').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Show upcoming matches'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.tap(find.byTooltip('Close upcoming matches'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('court details handle an initially missing court ID', (
     tester,
   ) async {
