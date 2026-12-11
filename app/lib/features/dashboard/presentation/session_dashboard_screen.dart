@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../matches/presentation/live_matches_screen.dart';
-import '../../matches/presentation/match_elapsed.dart';
 import '../../queue/domain/waiting_queue_provider.dart';
 import '../../queue/presentation/waiting_player_tile.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/session_dashboard_provider.dart';
+import 'court_fallback.dart';
 import 'upcoming_matches_sheet.dart';
 
 class SessionDashboardScreen extends ConsumerWidget {
@@ -268,51 +268,10 @@ class _CourtPagerState extends State<_CourtPager> {
             onPageChanged: (index) => setState(() => _index = index),
             itemBuilder: (context, index) => SingleChildScrollView(
               primary: false,
-              child: _CourtSummary(court: courts[index]),
+              child: CourtFallback(court: courts[index]),
             ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _CourtSummary extends StatelessWidget {
-  const _CourtSummary({required this.court});
-
-  final CourtDashboard court;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = court.activeMatch;
-    return Column(
-      children: [
-        ListTile(
-          title: Text('Court ${court.number}'),
-          subtitle: Text(
-            court.isAvailable
-                ? 'Available'
-                : court.isOperational
-                ? 'Occupied'
-                : 'Unavailable',
-          ),
-        ),
-        if (active != null)
-          ListTile(
-            title: Text('${active.teamA} vs ${active.teamB}'),
-            subtitle: Text(
-              [
-                formatMatchElapsed(active.elapsed),
-                if (active.isPaused) 'Paused',
-                if (active.isOvertime) 'Overtime',
-              ].join(' · '),
-            ),
-          ),
-        const ListTile(title: Text('Upcoming matches')),
-        if (court.upcomingMatches.isEmpty)
-          const ListTile(title: Text('No upcoming matches.')),
-        for (final match in court.upcomingMatches)
-          ListTile(title: Text('${match.teamA} vs ${match.teamB}')),
       ],
     );
   }
