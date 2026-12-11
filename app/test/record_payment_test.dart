@@ -149,7 +149,14 @@ void main() {
     expect(find.text('Unpaid'), findsNWidgets(2));
     await tap('Record payment for Alex');
     expect(enteredAmount(), '20.01');
-    for (final input in ['', '0', '-1', '1.001', '20.02']) {
+    for (final input in [
+      '',
+      '0',
+      '-1',
+      '1.001',
+      '92233720368547758.08',
+      '20.02',
+    ]) {
       await tester.enterText(field, input);
       await tap('Record payment');
       expect(
@@ -175,6 +182,16 @@ void main() {
     expect(
       await tester.runAsync(() => db.select(db.paymentTransactions).get()),
       isEmpty,
+    );
+    expect(
+      await tester.runAsync(
+        () =>
+            (db.select(db.appliedCommands)..where(
+                  (row) => row.cmdId.equals(repository.commandIds.single),
+                ))
+                .getSingleOrNull(),
+      ),
+      isNull,
     );
     await tester.runAsync(
       () => db.customStatement('DROP TRIGGER reject_payment'),
@@ -208,6 +225,7 @@ void main() {
     await tap('Record payment for Alex');
     expect(enteredAmount(), '9.98');
     await tap('Record payment');
+    expect(repository.commandIds.toSet(), hasLength(2));
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Unpaid'), findsOneWidget);
     expect(find.text('Record payment for Alex'), findsNothing);
