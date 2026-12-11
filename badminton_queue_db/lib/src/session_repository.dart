@@ -64,6 +64,84 @@ class SessionRepository {
     );
   }
 
+  /// Returns balances in snapshot order, or null until billing is finalized.
+  Future<List<PaymentBalance>?> getPaymentBalances(String sessionId) =>
+      _db.transaction(() async {
+        final snapshot = await getFinalizedBilling(sessionId);
+        if (snapshot == null) return null;
+
+        final totals = <String, int>{};
+        final payments = _db.paymentTransactions;
+        final rows = await (_db.select(
+          payments,
+        )..where((row) => row.sessionId.equals(sessionId))).get();
+        for (final row in rows) {
+          totals.update(
+            row.membershipId,
+            (paid) => paid + row.amountCentavos,
+            ifAbsent: () => row.amountCentavos,
+          );
+        }
+
+        const ledger = PaymentLedger();
+        return List.unmodifiable(
+          snapshot.dues.map((due) {
+            final paid = totals[due.membershipId] ?? 0;
+            return (
+              due: due,
+              paidCentavos: paid,
+              outstandingCentavos: ledger.balance(due.adjustedCentavos, paid),
+              status: ledger.status(due.adjustedCentavos, paid),
+            );
+          }),
+        );
+      });
+
+  Future<void> recordPayment({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required int amountCentavos,
+    required DateTime now,
+  }) => _db.transaction(() async {
+    if (!await claimCommand(_db, cmdId)) return;
+    if (amountCentavos <= 0) {
+      throw ArgumentError.value(
+        amountCentavos,
+        'amountCentavos',
+        'Must be positive',
+      );
+    }
+
+    final balances = await getPaymentBalances(sessionId);
+    if (balances == null) throw StateError('Billing is not finalized');
+    final balance = balances
+        .where((row) => row.due.membershipId == membershipId)
+        .firstOrNull;
+    if (balance == null) {
+      throw StateError('No finalized due for this membership');
+    }
+    if (amountCentavos > balance.outstandingCentavos) {
+      throw ArgumentError.value(
+        amountCentavos,
+        'amountCentavos',
+        'Exceeds the outstanding balance',
+      );
+    }
+
+    await _db
+        .into(_db.paymentTransactions)
+        .insert(
+          PaymentTransactionsCompanion.insert(
+            cmdId: cmdId,
+            sessionId: sessionId,
+            membershipId: membershipId,
+            amountCentavos: amountCentavos,
+            recordedAt: now.millisecondsSinceEpoch,
+          ),
+        );
+  });
+
   Future<void> finalizeBilling({
     required String cmdId,
     required String sessionId,

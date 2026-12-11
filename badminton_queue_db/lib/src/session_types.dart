@@ -1,3 +1,5 @@
+import 'package:badminton_queue/badminton_queue.dart' show PaymentStatus;
+
 enum SessionStatus { planned, active, ended }
 
 enum AttendanceStatus {
@@ -48,6 +50,13 @@ typedef FinalizedBillingDue = ({
   int? customCentavos,
   int baseCentavos,
   int adjustedCentavos,
+});
+
+typedef PaymentBalance = ({
+  FinalizedBillingDue due,
+  int paidCentavos,
+  int outstandingCentavos,
+  PaymentStatus status,
 });
 
 class FinalizedBilling {

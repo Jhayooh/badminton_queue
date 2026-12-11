@@ -144,6 +144,174 @@ void main() {
   Future<void> finalize(SessionRepository repo, String cmdId) =>
       repo.finalizeBilling(cmdId: cmdId, sessionId: 'session', now: _now);
 
+  Future<void> pay(
+    SessionRepository repo,
+    String cmdId,
+    int amount, {
+    String session = 'session',
+    String member = 'a',
+  }) => repo.recordPayment(
+    cmdId: cmdId,
+    sessionId: session,
+    membershipId: member,
+    amountCentavos: amount,
+    now: _now.toLocal(),
+  );
+
+  test('v14 snapshots accept append-only payments after migration', () async {
+    final dir = await Directory.systemTemp.createTemp('payments_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/payments.sqlite');
+    var database = CourtQueueDatabase(NativeDatabase(file));
+    addTearDown(() => database.close());
+    var repository = SessionRepository(database);
+    await _createSession(repository, 'session');
+    await _addMember(database, repository, 'a');
+    await _replace(repository, 'draft', _combined);
+    const exactDue = 9007199254740993;
+    await _policy(
+      repository,
+      'exact-due',
+      EarlyLeaverPolicy.custom,
+      amount: exactDue,
+    );
+    await finalize(repository, 'final');
+    final snapshot = (await repository.getFinalizedBilling('session'))!;
+    final due = snapshot.dues.single.adjustedCentavos;
+    expect(due, exactDue);
+
+    await database.customStatement('DROP TABLE payment_transactions');
+    await database.customStatement('PRAGMA user_version = 14');
+    await database.close();
+    database = CourtQueueDatabase(NativeDatabase(file));
+    repository = SessionRepository(database);
+    expect(
+      (await repository.getPaymentBalances('session'))!.single.status,
+      PaymentStatus.unpaid,
+    );
+    await pay(repository, 'partial', 1);
+    final partial = (await repository.getPaymentBalances('session'))!.single;
+    expect(partial.paidCentavos, 1);
+    expect(partial.outstandingCentavos, due - 1);
+    expect(partial.status, PaymentStatus.partial);
+    await pay(repository, 'full', due - 1);
+    for (final sql in [
+      'UPDATE payment_transactions SET amount_centavos = 2',
+      'DELETE FROM payment_transactions',
+      'INSERT OR REPLACE INTO payment_transactions SELECT * FROM payment_transactions',
+    ]) {
+      await expectLater(database.customStatement(sql), _rentalConflict);
+    }
+    await database.close();
+    database = CourtQueueDatabase(NativeDatabase(file));
+    repository = SessionRepository(database);
+    await pay(repository, 'partial', -1, session: 'missing');
+    final balance = (await repository.getPaymentBalances('session'))!.single;
+    expect(balance.paidCentavos, due);
+    expect(balance.outstandingCentavos, 0);
+    expect(balance.status, PaymentStatus.paid);
+    expect(
+      (await repository.getFinalizedBilling('session'))!.dues,
+      snapshot.dues,
+    );
+    final rows = await database.select(database.paymentTransactions).get();
+    expect(rows, hasLength(2));
+    expect(
+      rows.map((row) => row.recordedAt),
+      everyElement(_now.millisecondsSinceEpoch),
+    );
+  });
+
+  test(
+    'payments validate targets and serialize retries and competing writes',
+    () async {
+      final database = CourtQueueDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final repository = SessionRepository(database);
+      await _createSession(repository, 'session');
+      await _createSession(repository, 'other');
+      await _addMember(database, repository, 'a');
+      await _addMember(database, repository, 'waived');
+      await _addMember(database, repository, 'b', session: 'other');
+      expect(await repository.getPaymentBalances('session'), isNull);
+      await expectLater(pay(repository, 'retry', 1), throwsStateError);
+      await expectLater(
+        pay(repository, 'missing', 1, session: 'missing'),
+        throwsStateError,
+      );
+      await _replace(repository, 'draft', _combined);
+      await _policy(
+        repository,
+        'waive',
+        EarlyLeaverPolicy.waive,
+        member: 'waived',
+      );
+      await finalize(repository, 'final');
+      await repository.replaceDraftExpenses(
+        cmdId: 'other-draft',
+        sessionId: 'other',
+        draft: _combined,
+        now: _now,
+      );
+      await repository.finalizeBilling(
+        cmdId: 'other-final',
+        sessionId: 'other',
+        now: _now,
+      );
+      await expectLater(
+        pay(repository, 'cross', 1, member: 'b'),
+        throwsStateError,
+      );
+      await expectLater(
+        pay(repository, 'zero-due', 1, member: 'waived'),
+        throwsArgumentError,
+      );
+      for (final amount in [0, -1, _combined.combinedRentalCentavos! * 2]) {
+        await expectLater(
+          pay(repository, 'invalid', amount),
+          throwsArgumentError,
+        );
+      }
+
+      await database.customStatement("""
+      CREATE TRIGGER fail_payment BEFORE INSERT ON payment_transactions
+      BEGIN SELECT RAISE(ABORT, 'injected failure'); END
+    """);
+      await expectLater(pay(repository, 'retry', 1), _rentalConflict);
+      expect(
+        await database.select(database.paymentTransactions).get(),
+        isEmpty,
+      );
+      await database.customStatement('DROP TRIGGER fail_payment');
+      await pay(repository, 'draft', 1); // Claimed by a different command.
+      await Future.wait([
+        pay(repository, 'retry', 1),
+        pay(repository, 'retry', 1),
+      ]);
+      final partial = (await repository.getPaymentBalances('session'))!.first;
+      expect(partial.paidCentavos, 1);
+      final remaining = partial.outstandingCentavos;
+      final first = pay(repository, 'winner', remaining);
+      final second = expectLater(
+        pay(repository, 'overlap', remaining),
+        throwsArgumentError,
+      );
+      await Future.wait([first, second]);
+      expect(
+        (await repository.getPaymentBalances('session'))!.first.status,
+        PaymentStatus.paid,
+      );
+      expect(
+        await database.select(database.paymentTransactions).get(),
+        hasLength(2),
+      );
+      expect(
+        (await repository.getPaymentBalances('other'))!.single.paidCentavos,
+        0,
+      );
+    },
+  );
+
   test(
     'v13 migration preserves inputs and finalized billing survives reopening',
     () async {
@@ -192,6 +360,7 @@ void main() {
           member: 'c',
           amount: 7,
         );
+        await db.customStatement('DROP TABLE IF EXISTS payment_transactions');
         await db.customStatement('DROP TABLE billing_snapshots');
         await db.customStatement('PRAGMA user_version = 13');
       });
@@ -264,6 +433,7 @@ void main() {
         await _replace(repo, 'draft', _combined);
         await _override(repo, 'count', 1);
         await db.customStatement('DROP TABLE billing_members');
+        await db.customStatement('DROP TABLE IF EXISTS payment_transactions');
         await db.customStatement('DROP TABLE billing_snapshots');
         await db.customStatement('PRAGMA user_version = 12');
       });
@@ -312,6 +482,9 @@ void main() {
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
         await database.customStatement('DROP TABLE billing_members');
+        await database.customStatement(
+          'DROP TABLE IF EXISTS payment_transactions',
+        );
         await database.customStatement('DROP TABLE billing_snapshots');
         await database.customStatement('PRAGMA user_version = 11');
       });
@@ -1077,6 +1250,9 @@ void main() {
           );
           await _removeExpenseGuards(legacy);
           await legacy.customStatement('DROP TABLE billing_members');
+          await legacy.customStatement(
+            'DROP TABLE IF EXISTS payment_transactions',
+          );
           await legacy.customStatement('DROP TABLE billing_snapshots');
           if (mixed) await _insertCourtExpense(legacy);
           await legacy.customStatement(
@@ -1152,6 +1328,9 @@ void main() {
           'ALTER TABLE sessions DROP COLUMN billing_count_override',
         );
         await legacy.customStatement('DROP TABLE billing_members');
+        await legacy.customStatement(
+          'DROP TABLE IF EXISTS payment_transactions',
+        );
         await legacy.customStatement('DROP TABLE billing_snapshots');
         await legacy.customStatement('PRAGMA user_version = 9');
       } finally {

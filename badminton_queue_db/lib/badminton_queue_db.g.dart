@@ -3,6 +3,166 @@
 part of 'badminton_queue_db.dart';
 
 // ignore_for_file: type=lint
+class $AppliedCommandsTable extends AppliedCommands
+    with TableInfo<$AppliedCommandsTable, AppliedCommand> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppliedCommandsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [cmdId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'applied_commands';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppliedCommand> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  AppliedCommand map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppliedCommand(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+    );
+  }
+
+  @override
+  $AppliedCommandsTable createAlias(String alias) {
+    return $AppliedCommandsTable(attachedDatabase, alias);
+  }
+}
+
+class AppliedCommand extends DataClass implements Insertable<AppliedCommand> {
+  final String cmdId;
+  const AppliedCommand({required this.cmdId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    return map;
+  }
+
+  AppliedCommandsCompanion toCompanion(bool nullToAbsent) {
+    return AppliedCommandsCompanion(cmdId: Value(cmdId));
+  }
+
+  factory AppliedCommand.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppliedCommand(cmdId: serializer.fromJson<String>(json['cmdId']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
+  }
+
+  AppliedCommand copyWith({String? cmdId}) =>
+      AppliedCommand(cmdId: cmdId ?? this.cmdId);
+  AppliedCommand copyWithCompanion(AppliedCommandsCompanion data) {
+    return AppliedCommand(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommand(')
+          ..write('cmdId: $cmdId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => cmdId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppliedCommand && other.cmdId == this.cmdId);
+}
+
+class AppliedCommandsCompanion extends UpdateCompanion<AppliedCommand> {
+  final Value<String> cmdId;
+  final Value<int> rowid;
+  const AppliedCommandsCompanion({
+    this.cmdId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppliedCommandsCompanion.insert({
+    required String cmdId,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId);
+  static Insertable<AppliedCommand> custom({
+    Expression<String>? cmdId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppliedCommandsCompanion copyWith({Value<String>? cmdId, Value<int>? rowid}) {
+    return AppliedCommandsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppliedCommandsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SessionsTable extends Sessions with TableInfo<$SessionsTable, Session> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1430,6 +1590,391 @@ class BillingSnapshotsCompanion extends UpdateCompanion<BillingSnapshot> {
   }
 }
 
+class $PaymentTransactionsTable extends PaymentTransactions
+    with TableInfo<$PaymentTransactionsTable, PaymentTransaction> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaymentTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
+  @override
+  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
+    'cmd_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES applied_commands (cmd_id)',
+    ),
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES billing_snapshots (session_id)',
+    ),
+  );
+  static const VerificationMeta _membershipIdMeta = const VerificationMeta(
+    'membershipId',
+  );
+  @override
+  late final GeneratedColumn<String> membershipId = GeneratedColumn<String>(
+    'membership_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountCentavosMeta = const VerificationMeta(
+    'amountCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> amountCentavos = GeneratedColumn<int>(
+    'amount_centavos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMeta = const VerificationMeta(
+    'recordedAt',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAt = GeneratedColumn<int>(
+    'recorded_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    cmdId,
+    sessionId,
+    membershipId,
+    amountCentavos,
+    recordedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payment_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PaymentTransaction> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cmd_id')) {
+      context.handle(
+        _cmdIdMeta,
+        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cmdIdMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('membership_id')) {
+      context.handle(
+        _membershipIdMeta,
+        membershipId.isAcceptableOrUnknown(
+          data['membership_id']!,
+          _membershipIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_membershipIdMeta);
+    }
+    if (data.containsKey('amount_centavos')) {
+      context.handle(
+        _amountCentavosMeta,
+        amountCentavos.isAcceptableOrUnknown(
+          data['amount_centavos']!,
+          _amountCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountCentavosMeta);
+    }
+    if (data.containsKey('recorded_at')) {
+      context.handle(
+        _recordedAtMeta,
+        recordedAt.isAcceptableOrUnknown(data['recorded_at']!, _recordedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cmdId};
+  @override
+  PaymentTransaction map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PaymentTransaction(
+      cmdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cmd_id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      membershipId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}membership_id'],
+      )!,
+      amountCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_centavos'],
+      )!,
+      recordedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PaymentTransactionsTable createAlias(String alias) {
+    return $PaymentTransactionsTable(attachedDatabase, alias);
+  }
+}
+
+class PaymentTransaction extends DataClass
+    implements Insertable<PaymentTransaction> {
+  final String cmdId;
+  final String sessionId;
+  final String membershipId;
+  final int amountCentavos;
+  final int recordedAt;
+  const PaymentTransaction({
+    required this.cmdId,
+    required this.sessionId,
+    required this.membershipId,
+    required this.amountCentavos,
+    required this.recordedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cmd_id'] = Variable<String>(cmdId);
+    map['session_id'] = Variable<String>(sessionId);
+    map['membership_id'] = Variable<String>(membershipId);
+    map['amount_centavos'] = Variable<int>(amountCentavos);
+    map['recorded_at'] = Variable<int>(recordedAt);
+    return map;
+  }
+
+  PaymentTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return PaymentTransactionsCompanion(
+      cmdId: Value(cmdId),
+      sessionId: Value(sessionId),
+      membershipId: Value(membershipId),
+      amountCentavos: Value(amountCentavos),
+      recordedAt: Value(recordedAt),
+    );
+  }
+
+  factory PaymentTransaction.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PaymentTransaction(
+      cmdId: serializer.fromJson<String>(json['cmdId']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      membershipId: serializer.fromJson<String>(json['membershipId']),
+      amountCentavos: serializer.fromJson<int>(json['amountCentavos']),
+      recordedAt: serializer.fromJson<int>(json['recordedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'cmdId': serializer.toJson<String>(cmdId),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'membershipId': serializer.toJson<String>(membershipId),
+      'amountCentavos': serializer.toJson<int>(amountCentavos),
+      'recordedAt': serializer.toJson<int>(recordedAt),
+    };
+  }
+
+  PaymentTransaction copyWith({
+    String? cmdId,
+    String? sessionId,
+    String? membershipId,
+    int? amountCentavos,
+    int? recordedAt,
+  }) => PaymentTransaction(
+    cmdId: cmdId ?? this.cmdId,
+    sessionId: sessionId ?? this.sessionId,
+    membershipId: membershipId ?? this.membershipId,
+    amountCentavos: amountCentavos ?? this.amountCentavos,
+    recordedAt: recordedAt ?? this.recordedAt,
+  );
+  PaymentTransaction copyWithCompanion(PaymentTransactionsCompanion data) {
+    return PaymentTransaction(
+      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      membershipId: data.membershipId.present
+          ? data.membershipId.value
+          : this.membershipId,
+      amountCentavos: data.amountCentavos.present
+          ? data.amountCentavos.value
+          : this.amountCentavos,
+      recordedAt: data.recordedAt.present
+          ? data.recordedAt.value
+          : this.recordedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentTransaction(')
+          ..write('cmdId: $cmdId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('membershipId: $membershipId, ')
+          ..write('amountCentavos: $amountCentavos, ')
+          ..write('recordedAt: $recordedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(cmdId, sessionId, membershipId, amountCentavos, recordedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PaymentTransaction &&
+          other.cmdId == this.cmdId &&
+          other.sessionId == this.sessionId &&
+          other.membershipId == this.membershipId &&
+          other.amountCentavos == this.amountCentavos &&
+          other.recordedAt == this.recordedAt);
+}
+
+class PaymentTransactionsCompanion extends UpdateCompanion<PaymentTransaction> {
+  final Value<String> cmdId;
+  final Value<String> sessionId;
+  final Value<String> membershipId;
+  final Value<int> amountCentavos;
+  final Value<int> recordedAt;
+  final Value<int> rowid;
+  const PaymentTransactionsCompanion({
+    this.cmdId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.membershipId = const Value.absent(),
+    this.amountCentavos = const Value.absent(),
+    this.recordedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PaymentTransactionsCompanion.insert({
+    required String cmdId,
+    required String sessionId,
+    required String membershipId,
+    required int amountCentavos,
+    required int recordedAt,
+    this.rowid = const Value.absent(),
+  }) : cmdId = Value(cmdId),
+       sessionId = Value(sessionId),
+       membershipId = Value(membershipId),
+       amountCentavos = Value(amountCentavos),
+       recordedAt = Value(recordedAt);
+  static Insertable<PaymentTransaction> custom({
+    Expression<String>? cmdId,
+    Expression<String>? sessionId,
+    Expression<String>? membershipId,
+    Expression<int>? amountCentavos,
+    Expression<int>? recordedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cmdId != null) 'cmd_id': cmdId,
+      if (sessionId != null) 'session_id': sessionId,
+      if (membershipId != null) 'membership_id': membershipId,
+      if (amountCentavos != null) 'amount_centavos': amountCentavos,
+      if (recordedAt != null) 'recorded_at': recordedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PaymentTransactionsCompanion copyWith({
+    Value<String>? cmdId,
+    Value<String>? sessionId,
+    Value<String>? membershipId,
+    Value<int>? amountCentavos,
+    Value<int>? recordedAt,
+    Value<int>? rowid,
+  }) {
+    return PaymentTransactionsCompanion(
+      cmdId: cmdId ?? this.cmdId,
+      sessionId: sessionId ?? this.sessionId,
+      membershipId: membershipId ?? this.membershipId,
+      amountCentavos: amountCentavos ?? this.amountCentavos,
+      recordedAt: recordedAt ?? this.recordedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cmdId.present) {
+      map['cmd_id'] = Variable<String>(cmdId.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (membershipId.present) {
+      map['membership_id'] = Variable<String>(membershipId.value);
+    }
+    if (amountCentavos.present) {
+      map['amount_centavos'] = Variable<int>(amountCentavos.value);
+    }
+    if (recordedAt.present) {
+      map['recorded_at'] = Variable<int>(recordedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentTransactionsCompanion(')
+          ..write('cmdId: $cmdId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('membershipId: $membershipId, ')
+          ..write('amountCentavos: $amountCentavos, ')
+          ..write('recordedAt: $recordedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PlayersTable extends Players with TableInfo<$PlayersTable, Player> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1907,166 +2452,6 @@ class PlayerProfileCommandsCompanion
   @override
   String toString() {
     return (StringBuffer('PlayerProfileCommandsCompanion(')
-          ..write('cmdId: $cmdId, ')
-          ..write('rowid: $rowid')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $AppliedCommandsTable extends AppliedCommands
-    with TableInfo<$AppliedCommandsTable, AppliedCommand> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $AppliedCommandsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _cmdIdMeta = const VerificationMeta('cmdId');
-  @override
-  late final GeneratedColumn<String> cmdId = GeneratedColumn<String>(
-    'cmd_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [cmdId];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'applied_commands';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<AppliedCommand> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('cmd_id')) {
-      context.handle(
-        _cmdIdMeta,
-        cmdId.isAcceptableOrUnknown(data['cmd_id']!, _cmdIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_cmdIdMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {cmdId};
-  @override
-  AppliedCommand map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return AppliedCommand(
-      cmdId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}cmd_id'],
-      )!,
-    );
-  }
-
-  @override
-  $AppliedCommandsTable createAlias(String alias) {
-    return $AppliedCommandsTable(attachedDatabase, alias);
-  }
-}
-
-class AppliedCommand extends DataClass implements Insertable<AppliedCommand> {
-  final String cmdId;
-  const AppliedCommand({required this.cmdId});
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['cmd_id'] = Variable<String>(cmdId);
-    return map;
-  }
-
-  AppliedCommandsCompanion toCompanion(bool nullToAbsent) {
-    return AppliedCommandsCompanion(cmdId: Value(cmdId));
-  }
-
-  factory AppliedCommand.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return AppliedCommand(cmdId: serializer.fromJson<String>(json['cmdId']));
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{'cmdId': serializer.toJson<String>(cmdId)};
-  }
-
-  AppliedCommand copyWith({String? cmdId}) =>
-      AppliedCommand(cmdId: cmdId ?? this.cmdId);
-  AppliedCommand copyWithCompanion(AppliedCommandsCompanion data) {
-    return AppliedCommand(
-      cmdId: data.cmdId.present ? data.cmdId.value : this.cmdId,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AppliedCommand(')
-          ..write('cmdId: $cmdId')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => cmdId.hashCode;
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is AppliedCommand && other.cmdId == this.cmdId);
-}
-
-class AppliedCommandsCompanion extends UpdateCompanion<AppliedCommand> {
-  final Value<String> cmdId;
-  final Value<int> rowid;
-  const AppliedCommandsCompanion({
-    this.cmdId = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  AppliedCommandsCompanion.insert({
-    required String cmdId,
-    this.rowid = const Value.absent(),
-  }) : cmdId = Value(cmdId);
-  static Insertable<AppliedCommand> custom({
-    Expression<String>? cmdId,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (cmdId != null) 'cmd_id': cmdId,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  AppliedCommandsCompanion copyWith({Value<String>? cmdId, Value<int>? rowid}) {
-    return AppliedCommandsCompanion(
-      cmdId: cmdId ?? this.cmdId,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (cmdId.present) {
-      map['cmd_id'] = Variable<String>(cmdId.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('AppliedCommandsCompanion(')
           ..write('cmdId: $cmdId, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -6089,28 +6474,30 @@ class BillingMembersCompanion extends UpdateCompanion<BillingMember> {
 abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   _$CourtQueueDatabase(QueryExecutor e) : super(e);
   $CourtQueueDatabaseManager get managers => $CourtQueueDatabaseManager(this);
+  late final $AppliedCommandsTable appliedCommands = $AppliedCommandsTable(
+    this,
+  );
   late final $SessionsTable sessions = $SessionsTable(this);
   late final $BillingSnapshotsTable billingSnapshots = $BillingSnapshotsTable(
     this,
   );
-  late final Trigger billingSnapshotRejectReplacement = Trigger(
-    'CREATE TRIGGER billing_snapshot_reject_replacement BEFORE INSERT ON billing_snapshots WHEN EXISTS (SELECT 1 FROM billing_snapshots WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Billing is already finalized\');END',
-    'billing_snapshot_reject_replacement',
+  late final $PaymentTransactionsTable paymentTransactions =
+      $PaymentTransactionsTable(this);
+  late final Trigger paymentTransactionRejectReplacement = Trigger(
+    'CREATE TRIGGER payment_transaction_reject_replacement BEFORE INSERT ON payment_transactions WHEN EXISTS (SELECT 1 FROM payment_transactions WHERE cmd_id = NEW.cmd_id) BEGIN SELECT RAISE (ABORT, \'Payment command already recorded\');END',
+    'payment_transaction_reject_replacement',
   );
-  late final Trigger billingSnapshotRejectUpdate = Trigger(
-    'CREATE TRIGGER billing_snapshot_reject_update BEFORE UPDATE ON billing_snapshots BEGIN SELECT RAISE (ABORT, \'Billing snapshots are immutable\');END',
-    'billing_snapshot_reject_update',
+  late final Trigger paymentTransactionRejectUpdate = Trigger(
+    'CREATE TRIGGER payment_transaction_reject_update BEFORE UPDATE ON payment_transactions BEGIN SELECT RAISE (ABORT, \'Payment transactions are append-only\');END',
+    'payment_transaction_reject_update',
   );
-  late final Trigger billingSnapshotRejectDelete = Trigger(
-    'CREATE TRIGGER billing_snapshot_reject_delete BEFORE DELETE ON billing_snapshots BEGIN SELECT RAISE (ABORT, \'Billing snapshots are immutable\');END',
-    'billing_snapshot_reject_delete',
+  late final Trigger paymentTransactionRejectDelete = Trigger(
+    'CREATE TRIGGER payment_transaction_reject_delete BEFORE DELETE ON payment_transactions BEGIN SELECT RAISE (ABORT, \'Payment transactions are append-only\');END',
+    'payment_transaction_reject_delete',
   );
   late final $PlayersTable players = $PlayersTable(this);
   late final $PlayerProfileCommandsTable playerProfileCommands =
       $PlayerProfileCommandsTable(this);
-  late final $AppliedCommandsTable appliedCommands = $AppliedCommandsTable(
-    this,
-  );
   late final $PlayerSessionsTable playerSessions = $PlayerSessionsTable(this);
   late final $CourtsTable courts = $CourtsTable(this);
   late final $MatchesTable matches = $MatchesTable(this);
@@ -6132,6 +6519,22 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   late final Index oneLockedAssignmentPerPlayerSession = Index(
     'one_locked_assignment_per_player_session',
     'CREATE UNIQUE INDEX one_locked_assignment_per_player_session ON match_players (player_session_id) WHERE is_locked = 1',
+  );
+  late final Index paymentTransactionsSession = Index(
+    'payment_transactions_session',
+    'CREATE INDEX payment_transactions_session ON payment_transactions (session_id)',
+  );
+  late final Trigger billingSnapshotRejectReplacement = Trigger(
+    'CREATE TRIGGER billing_snapshot_reject_replacement BEFORE INSERT ON billing_snapshots WHEN EXISTS (SELECT 1 FROM billing_snapshots WHERE session_id = NEW.session_id) BEGIN SELECT RAISE (ABORT, \'Billing is already finalized\');END',
+    'billing_snapshot_reject_replacement',
+  );
+  late final Trigger billingSnapshotRejectUpdate = Trigger(
+    'CREATE TRIGGER billing_snapshot_reject_update BEFORE UPDATE ON billing_snapshots BEGIN SELECT RAISE (ABORT, \'Billing snapshots are immutable\');END',
+    'billing_snapshot_reject_update',
+  );
+  late final Trigger billingSnapshotRejectDelete = Trigger(
+    'CREATE TRIGGER billing_snapshot_reject_delete BEFORE DELETE ON billing_snapshots BEGIN SELECT RAISE (ABORT, \'Billing snapshots are immutable\');END',
+    'billing_snapshot_reject_delete',
   );
   late final Trigger matchPlayersSameSessionInsert = Trigger(
     'CREATE TRIGGER match_players_same_session_insert BEFORE INSERT ON match_players WHEN EXISTS (SELECT 1 FROM matches AS m,player_sessions AS p WHERE m.id = NEW.match_id AND p.id = NEW.player_session_id AND m.session_id <> p.session_id) BEGIN SELECT RAISE (ABORT, \'Match and player assignment must share a session\');END',
@@ -6178,14 +6581,15 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    appliedCommands,
     sessions,
     billingSnapshots,
-    billingSnapshotRejectReplacement,
-    billingSnapshotRejectUpdate,
-    billingSnapshotRejectDelete,
+    paymentTransactions,
+    paymentTransactionRejectReplacement,
+    paymentTransactionRejectUpdate,
+    paymentTransactionRejectDelete,
     players,
     playerProfileCommands,
-    appliedCommands,
     playerSessions,
     courts,
     matches,
@@ -6198,6 +6602,10 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
     billingMembers,
     oneInProgressMatchPerCourt,
     oneLockedAssignmentPerPlayerSession,
+    paymentTransactionsSession,
+    billingSnapshotRejectReplacement,
+    billingSnapshotRejectUpdate,
+    billingSnapshotRejectDelete,
     matchPlayersSameSessionInsert,
     matchPlayersSameSessionUpdate,
     matchesSameSessionInsert,
@@ -6211,6 +6619,27 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'payment_transactions',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'payment_transactions',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'payment_transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'billing_snapshots',
@@ -6305,6 +6734,243 @@ abstract class _$CourtQueueDatabase extends GeneratedDatabase {
   ]);
 }
 
+typedef $$AppliedCommandsTableCreateCompanionBuilder =
+    AppliedCommandsCompanion Function({
+      required String cmdId,
+      Value<int> rowid,
+    });
+typedef $$AppliedCommandsTableUpdateCompanionBuilder =
+    AppliedCommandsCompanion Function({Value<String> cmdId, Value<int> rowid});
+
+final class $$AppliedCommandsTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand
+        > {
+  $$AppliedCommandsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $PaymentTransactionsTable,
+    List<PaymentTransaction>
+  >
+  _paymentTransactionsRefsTable(_$CourtQueueDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.paymentTransactions,
+        aliasName: 'applied_commands__cmd_id__payment_transactions__cmd_id',
+      );
+
+  $$PaymentTransactionsTableProcessedTableManager get paymentTransactionsRefs {
+    final manager = $$PaymentTransactionsTableTableManager(
+      $_db,
+      $_db.paymentTransactions,
+    ).filter((f) => f.cmdId.cmdId.sqlEquals($_itemColumn<String>('cmd_id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$AppliedCommandsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> paymentTransactionsRefs(
+    Expression<bool> Function($$PaymentTransactionsTableFilterComposer f) f,
+  ) {
+    final $$PaymentTransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cmdId,
+      referencedTable: $db.paymentTransactions,
+      getReferencedColumn: (t) => t.cmdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentTransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AppliedCommandsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cmdId => $composableBuilder(
+    column: $table.cmdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AppliedCommandsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
+  $$AppliedCommandsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cmdId =>
+      $composableBuilder(column: $table.cmdId, builder: (column) => column);
+
+  Expression<T> paymentTransactionsRefs<T extends Object>(
+    Expression<T> Function($$PaymentTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.cmdId,
+          referencedTable: $db.paymentTransactions,
+          getReferencedColumn: (t) => t.cmdId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$AppliedCommandsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $AppliedCommandsTable,
+          AppliedCommand,
+          $$AppliedCommandsTableFilterComposer,
+          $$AppliedCommandsTableOrderingComposer,
+          $$AppliedCommandsTableAnnotationComposer,
+          $$AppliedCommandsTableCreateCompanionBuilder,
+          $$AppliedCommandsTableUpdateCompanionBuilder,
+          (AppliedCommand, $$AppliedCommandsTableReferences),
+          AppliedCommand,
+          PrefetchHooks Function({bool paymentTransactionsRefs})
+        > {
+  $$AppliedCommandsTableTableManager(
+    _$CourtQueueDatabase db,
+    $AppliedCommandsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppliedCommandsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppliedCommandsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppliedCommandsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion(cmdId: cmdId, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                Value<int> rowid = const Value.absent(),
+              }) => AppliedCommandsCompanion.insert(cmdId: cmdId, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AppliedCommandsTable, AppliedCommand>(table),
+                  $$AppliedCommandsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({paymentTransactionsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (paymentTransactionsRefs) db.paymentTransactions,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (paymentTransactionsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      AppliedCommand,
+                      $AppliedCommandsTable,
+                      PaymentTransaction,
+                      $PaymentTransactionsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$AppliedCommandsTableReferences
+                          ._paymentTransactionsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$AppliedCommandsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).paymentTransactionsRefs,
+                      currentColumn: 'cmd_id',
+                      referencedColumn: 'cmd_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AppliedCommandsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $AppliedCommandsTable,
+      AppliedCommand,
+      $$AppliedCommandsTableFilterComposer,
+      $$AppliedCommandsTableOrderingComposer,
+      $$AppliedCommandsTableAnnotationComposer,
+      $$AppliedCommandsTableCreateCompanionBuilder,
+      $$AppliedCommandsTableUpdateCompanionBuilder,
+      (AppliedCommand, $$AppliedCommandsTableReferences),
+      AppliedCommand,
+      PrefetchHooks Function({bool paymentTransactionsRefs})
+    >;
 typedef $$SessionsTableCreateCompanionBuilder =
     SessionsCompanion Function({
       required String id,
@@ -7771,6 +8437,338 @@ typedef $$BillingSnapshotsTableProcessedTableManager =
       BillingSnapshot,
       PrefetchHooks Function({bool sessionId})
     >;
+typedef $$PaymentTransactionsTableCreateCompanionBuilder =
+    PaymentTransactionsCompanion Function({
+      required String cmdId,
+      required String sessionId,
+      required String membershipId,
+      required int amountCentavos,
+      required int recordedAt,
+      Value<int> rowid,
+    });
+typedef $$PaymentTransactionsTableUpdateCompanionBuilder =
+    PaymentTransactionsCompanion Function({
+      Value<String> cmdId,
+      Value<String> sessionId,
+      Value<String> membershipId,
+      Value<int> amountCentavos,
+      Value<int> recordedAt,
+      Value<int> rowid,
+    });
+
+final class $$PaymentTransactionsTableReferences
+    extends
+        BaseReferences<
+          _$CourtQueueDatabase,
+          $PaymentTransactionsTable,
+          PaymentTransaction
+        > {
+  $$PaymentTransactionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AppliedCommandsTable _cmdIdTable(_$CourtQueueDatabase db) => db
+      .appliedCommands
+      .createAlias('payment_transactions__cmd_id__applied_commands__cmd_id');
+
+  $$AppliedCommandsTableProcessedTableManager get cmdId {
+    final $_column = $_itemColumn<String>('cmd_id')!;
+
+    final manager = $$AppliedCommandsTableTableManager(
+      $_db,
+      $_db.appliedCommands,
+    ).filter((f) => f.cmdId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cmdIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PaymentTransactionsTableFilterComposer
+    extends Composer<_$CourtQueueDatabase, $PaymentTransactionsTable> {
+  $$PaymentTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get membershipId => $composableBuilder(
+    column: $table.membershipId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountCentavos => $composableBuilder(
+    column: $table.amountCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AppliedCommandsTableFilterComposer get cmdId {
+    final $$AppliedCommandsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cmdId,
+      referencedTable: $db.appliedCommands,
+      getReferencedColumn: (t) => t.cmdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AppliedCommandsTableFilterComposer(
+            $db: $db,
+            $table: $db.appliedCommands,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentTransactionsTableOrderingComposer
+    extends Composer<_$CourtQueueDatabase, $PaymentTransactionsTable> {
+  $$PaymentTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get membershipId => $composableBuilder(
+    column: $table.membershipId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountCentavos => $composableBuilder(
+    column: $table.amountCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AppliedCommandsTableOrderingComposer get cmdId {
+    final $$AppliedCommandsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cmdId,
+      referencedTable: $db.appliedCommands,
+      getReferencedColumn: (t) => t.cmdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AppliedCommandsTableOrderingComposer(
+            $db: $db,
+            $table: $db.appliedCommands,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentTransactionsTableAnnotationComposer
+    extends Composer<_$CourtQueueDatabase, $PaymentTransactionsTable> {
+  $$PaymentTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get membershipId => $composableBuilder(
+    column: $table.membershipId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get amountCentavos => $composableBuilder(
+    column: $table.amountCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => column,
+  );
+
+  $$AppliedCommandsTableAnnotationComposer get cmdId {
+    final $$AppliedCommandsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cmdId,
+      referencedTable: $db.appliedCommands,
+      getReferencedColumn: (t) => t.cmdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AppliedCommandsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.appliedCommands,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$CourtQueueDatabase,
+          $PaymentTransactionsTable,
+          PaymentTransaction,
+          $$PaymentTransactionsTableFilterComposer,
+          $$PaymentTransactionsTableOrderingComposer,
+          $$PaymentTransactionsTableAnnotationComposer,
+          $$PaymentTransactionsTableCreateCompanionBuilder,
+          $$PaymentTransactionsTableUpdateCompanionBuilder,
+          (PaymentTransaction, $$PaymentTransactionsTableReferences),
+          PaymentTransaction,
+          PrefetchHooks Function({bool cmdId})
+        > {
+  $$PaymentTransactionsTableTableManager(
+    _$CourtQueueDatabase db,
+    $PaymentTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaymentTransactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaymentTransactionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PaymentTransactionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> cmdId = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<String> membershipId = const Value.absent(),
+                Value<int> amountCentavos = const Value.absent(),
+                Value<int> recordedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentTransactionsCompanion(
+                cmdId: cmdId,
+                sessionId: sessionId,
+                membershipId: membershipId,
+                amountCentavos: amountCentavos,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String cmdId,
+                required String sessionId,
+                required String membershipId,
+                required int amountCentavos,
+                required int recordedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentTransactionsCompanion.insert(
+                cmdId: cmdId,
+                sessionId: sessionId,
+                membershipId: membershipId,
+                amountCentavos: amountCentavos,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PaymentTransactionsTable, PaymentTransaction>(
+                    table,
+                  ),
+                  $$PaymentTransactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({cmdId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (cmdId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.cmdId,
+                                referencedTable:
+                                    $$PaymentTransactionsTableReferences
+                                        ._cmdIdTable(db),
+                                referencedColumn:
+                                    $$PaymentTransactionsTableReferences
+                                        ._cmdIdTable(db)
+                                        .cmdId,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PaymentTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CourtQueueDatabase,
+      $PaymentTransactionsTable,
+      PaymentTransaction,
+      $$PaymentTransactionsTableFilterComposer,
+      $$PaymentTransactionsTableOrderingComposer,
+      $$PaymentTransactionsTableAnnotationComposer,
+      $$PaymentTransactionsTableCreateCompanionBuilder,
+      $$PaymentTransactionsTableUpdateCompanionBuilder,
+      (PaymentTransaction, $$PaymentTransactionsTableReferences),
+      PaymentTransaction,
+      PrefetchHooks Function({bool cmdId})
+    >;
 typedef $$PlayersTableCreateCompanionBuilder =
     PlayersCompanion Function({
       required String id,
@@ -8210,140 +9208,6 @@ typedef $$PlayerProfileCommandsTableProcessedTableManager =
         >,
       ),
       AppliedPlayerProfileCommand,
-      PrefetchHooks Function()
-    >;
-typedef $$AppliedCommandsTableCreateCompanionBuilder =
-    AppliedCommandsCompanion Function({
-      required String cmdId,
-      Value<int> rowid,
-    });
-typedef $$AppliedCommandsTableUpdateCompanionBuilder =
-    AppliedCommandsCompanion Function({Value<String> cmdId, Value<int> rowid});
-
-class $$AppliedCommandsTableFilterComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$AppliedCommandsTableOrderingComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get cmdId => $composableBuilder(
-    column: $table.cmdId,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$AppliedCommandsTableAnnotationComposer
-    extends Composer<_$CourtQueueDatabase, $AppliedCommandsTable> {
-  $$AppliedCommandsTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get cmdId =>
-      $composableBuilder(column: $table.cmdId, builder: (column) => column);
-}
-
-class $$AppliedCommandsTableTableManager
-    extends
-        RootTableManager<
-          _$CourtQueueDatabase,
-          $AppliedCommandsTable,
-          AppliedCommand,
-          $$AppliedCommandsTableFilterComposer,
-          $$AppliedCommandsTableOrderingComposer,
-          $$AppliedCommandsTableAnnotationComposer,
-          $$AppliedCommandsTableCreateCompanionBuilder,
-          $$AppliedCommandsTableUpdateCompanionBuilder,
-          (
-            AppliedCommand,
-            BaseReferences<
-              _$CourtQueueDatabase,
-              $AppliedCommandsTable,
-              AppliedCommand
-            >,
-          ),
-          AppliedCommand,
-          PrefetchHooks Function()
-        > {
-  $$AppliedCommandsTableTableManager(
-    _$CourtQueueDatabase db,
-    $AppliedCommandsTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$AppliedCommandsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$AppliedCommandsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$AppliedCommandsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> cmdId = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => AppliedCommandsCompanion(cmdId: cmdId, rowid: rowid),
-          createCompanionCallback:
-              ({
-                required String cmdId,
-                Value<int> rowid = const Value.absent(),
-              }) => AppliedCommandsCompanion.insert(cmdId: cmdId, rowid: rowid),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$AppliedCommandsTable, AppliedCommand>(table),
-                  BaseReferences<
-                    _$CourtQueueDatabase,
-                    $AppliedCommandsTable,
-                    AppliedCommand
-                  >(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$AppliedCommandsTableProcessedTableManager =
-    ProcessedTableManager<
-      _$CourtQueueDatabase,
-      $AppliedCommandsTable,
-      AppliedCommand,
-      $$AppliedCommandsTableFilterComposer,
-      $$AppliedCommandsTableOrderingComposer,
-      $$AppliedCommandsTableAnnotationComposer,
-      $$AppliedCommandsTableCreateCompanionBuilder,
-      $$AppliedCommandsTableUpdateCompanionBuilder,
-      (
-        AppliedCommand,
-        BaseReferences<
-          _$CourtQueueDatabase,
-          $AppliedCommandsTable,
-          AppliedCommand
-        >,
-      ),
-      AppliedCommand,
       PrefetchHooks Function()
     >;
 typedef $$PlayerSessionsTableCreateCompanionBuilder =
@@ -12529,16 +13393,18 @@ typedef $$BillingMembersTableProcessedTableManager =
 class $CourtQueueDatabaseManager {
   final _$CourtQueueDatabase _db;
   $CourtQueueDatabaseManager(this._db);
+  $$AppliedCommandsTableTableManager get appliedCommands =>
+      $$AppliedCommandsTableTableManager(_db, _db.appliedCommands);
   $$SessionsTableTableManager get sessions =>
       $$SessionsTableTableManager(_db, _db.sessions);
   $$BillingSnapshotsTableTableManager get billingSnapshots =>
       $$BillingSnapshotsTableTableManager(_db, _db.billingSnapshots);
+  $$PaymentTransactionsTableTableManager get paymentTransactions =>
+      $$PaymentTransactionsTableTableManager(_db, _db.paymentTransactions);
   $$PlayersTableTableManager get players =>
       $$PlayersTableTableManager(_db, _db.players);
   $$PlayerProfileCommandsTableTableManager get playerProfileCommands =>
       $$PlayerProfileCommandsTableTableManager(_db, _db.playerProfileCommands);
-  $$AppliedCommandsTableTableManager get appliedCommands =>
-      $$AppliedCommandsTableTableManager(_db, _db.appliedCommands);
   $$PlayerSessionsTableTableManager get playerSessions =>
       $$PlayerSessionsTableTableManager(_db, _db.playerSessions);
   $$CourtsTableTableManager get courts =>

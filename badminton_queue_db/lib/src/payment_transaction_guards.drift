@@ -1,0 +1,20 @@
+import '../badminton_queue_db.dart';
+
+CREATE TRIGGER payment_transaction_reject_replacement
+BEFORE INSERT ON payment_transactions
+WHEN EXISTS (SELECT 1 FROM payment_transactions WHERE cmd_id = NEW.cmd_id)
+BEGIN
+  SELECT RAISE(ABORT, 'Payment command already recorded');
+END;
+
+CREATE TRIGGER payment_transaction_reject_update
+BEFORE UPDATE ON payment_transactions
+BEGIN
+  SELECT RAISE(ABORT, 'Payment transactions are append-only');
+END;
+
+CREATE TRIGGER payment_transaction_reject_delete
+BEFORE DELETE ON payment_transactions
+BEGIN
+  SELECT RAISE(ABORT, 'Payment transactions are append-only');
+END;
