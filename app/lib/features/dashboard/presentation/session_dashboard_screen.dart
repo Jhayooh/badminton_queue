@@ -14,25 +14,45 @@ import 'upcoming_matches_sheet.dart';
 class SessionDashboardScreen extends ConsumerWidget {
   const SessionDashboardScreen({super.key, required this.sessionId});
 
+  static const _twoPaneMinWidth = 840.0;
+
   final String sessionId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboard = ref.watch(sessionDashboardProvider(sessionId));
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= _twoPaneMinWidth;
+        return _buildDashboard(context, ref, dashboard, isWide: isWide);
+      },
+    );
+  }
+
+  Widget _buildDashboard(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<SessionDashboard?> dashboard, {
+    required bool isWide,
+  }) {
+    final showUpcomingInPane = isWide && dashboard.asData?.value != null;
+    void showUpcoming() => showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => UpcomingMatchesSheet(sessionId: sessionId),
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Session dashboard'),
         actions: [
-          IconButton(
-            tooltip: 'Show upcoming matches',
-            icon: const Icon(Icons.event_note),
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              useSafeArea: true,
-              isScrollControlled: true,
-              builder: (_) => UpcomingMatchesSheet(sessionId: sessionId),
+          if (!showUpcomingInPane)
+            IconButton(
+              tooltip: 'Show upcoming matches',
+              icon: const Icon(Icons.event_note),
+              onPressed: showUpcoming,
             ),
-          ),
         ],
       ),
       body: dashboard.when(
@@ -48,35 +68,50 @@ class SessionDashboardScreen extends ConsumerWidget {
             return const Center(child: Text('Session not found.'));
           }
           final waiting = ListView(
-            shrinkWrap: true,
+            primary: false,
+            shrinkWrap: !isWide,
             children: [
-              if (data.courts.isEmpty) ...[
+              if (!isWide && data.courts.isEmpty) ...[
                 const ListTile(title: Text('No courts configured.')),
                 const Divider(),
               ],
+              if (isWide)
+                ListTile(
+                  leading: const Icon(Icons.event_note),
+                  title: const Text('Show upcoming matches'),
+                  onTap: showUpcoming,
+                ),
               _WaitingPlayerStrip(players: data.waitingPlayers),
             ],
           );
-          if (data.courts.isEmpty) return waiting;
-          return Column(
+          if (!isWide && data.courts.isEmpty) return waiting;
+          // Keep the pager mounted when the layout changes direction.
+          return Flex(
+            direction: isWide ? Axis.horizontal : Axis.vertical,
             children: [
               Expanded(
-                flex: 2,
-                child: _CourtPager(
-                  key: ValueKey(sessionId),
-                  courts: data.courts,
-                  onOpenCourt: (court) => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => LiveMatchesScreen(
-                        sessionId: sessionId,
-                        courtId: court.id,
+                flex: isWide ? 1 : 2,
+                child: data.courts.isEmpty
+                    ? const Center(child: Text('No courts configured.'))
+                    : _CourtPager(
+                        key: ValueKey(sessionId),
+                        courts: data.courts,
+                        onOpenCourt: (court) =>
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => LiveMatchesScreen(
+                                  sessionId: sessionId,
+                                  courtId: court.id,
+                                ),
+                              ),
+                            ),
                       ),
-                    ),
-                  ),
-                ),
               ),
-              const Divider(),
-              Flexible(child: waiting),
+              if (isWide) const VerticalDivider() else const Divider(),
+              Flexible(
+                fit: isWide ? FlexFit.tight : FlexFit.loose,
+                child: waiting,
+              ),
             ],
           );
         },
