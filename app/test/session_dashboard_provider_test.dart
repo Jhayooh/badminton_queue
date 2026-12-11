@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:badminton_queue/badminton_queue.dart' as engine;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/domain/session_dashboard_provider.dart';
@@ -40,6 +41,64 @@ void main() {
     await container.pump();
     expect(subscription.read().asError?.error, same(error));
   });
+
+  test(
+    'dashboard orders unsorted session data and breaks ties by ID',
+    () async {
+      final container = ProviderContainer.test(
+        overrides: [
+          sessionStateProvider('session').overrideWith(
+            (ref) => Stream.value(
+              const SessionState(
+                players: [],
+                courts: [
+                  engine.Court(id: 'z', number: 2),
+                  engine.Court(id: 'a', number: 2),
+                  engine.Court(id: 'first', number: 1),
+                ],
+                matches: [
+                  engine.Match(
+                    id: 'later-z',
+                    teamA: [],
+                    teamB: [],
+                    status: MatchStatus.ready,
+                    courtId: 'z',
+                    queuePosition: 2,
+                  ),
+                  engine.Match(
+                    id: 'later-a',
+                    teamA: [],
+                    teamB: [],
+                    status: MatchStatus.ready,
+                    courtId: 'z',
+                    queuePosition: 2,
+                  ),
+                  engine.Match(
+                    id: 'next',
+                    teamA: [],
+                    teamB: [],
+                    status: MatchStatus.ready,
+                    courtId: 'z',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+      final subscription = container.listen(
+        sessionDashboardProvider('session'),
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await container.read(sessionStateProvider('session').future);
+
+      final courts = subscription.read().requireValue!.courts;
+      expect(courts.map((court) => court.id), ['first', 'a', 'z']);
+      expect(courts.take(2).expand(_upcoming), isEmpty);
+      expect(_upcoming(courts.last), ['next', 'later-a', 'later-z']);
+    },
+  );
 
   test(
     'dashboard projects ordered court queues and tracks committed matches',
