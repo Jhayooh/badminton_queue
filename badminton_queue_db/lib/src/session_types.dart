@@ -39,6 +39,7 @@ enum SessionCommandKind {
   setBillingCountOverride,
   setEarlyLeaverPolicy,
   finalizeBilling,
+  reorderCourtSuggestions,
 }
 
 enum EarlyLeaverPolicy { full, waive, custom }

@@ -725,6 +725,87 @@ class SessionRepository {
     },
   );
 
+  /// Assigns the court's existing editable queue positions in the given order.
+  Future<void> reorderCourtSuggestions({
+    required String cmdId,
+    required String sessionId,
+    required String courtId,
+    required int sessionVersion,
+    required List<String> orderedMatchIds,
+    required DateTime now,
+  }) {
+    final ids = List<String>.of(orderedMatchIds);
+    return _runCommand(
+      cmdId,
+      sessionId,
+      SessionCommandKind.reorderCourtSuggestions,
+      now,
+      () async {
+        final session = await _session(sessionId).getSingle();
+        if (session.version != sessionVersion) {
+          throw StateError('The reorder has a stale session version');
+        }
+        if (session.status == SessionStatus.ended) {
+          throw StateError('Session $sessionId has ended');
+        }
+        final court =
+            await (_db.select(_db.courts)..where(
+                  (row) =>
+                      row.id.equals(courtId) & row.sessionId.equals(sessionId),
+                ))
+                .getSingleOrNull();
+        if (court == null) {
+          throw StateError('Court $courtId is missing from session $sessionId');
+        }
+
+        final matches = _db.matches;
+        final assignments = _db.matchPlayers;
+        final lockedMatches = _db.selectOnly(assignments)
+          ..addColumns([assignments.matchId])
+          ..where(assignments.isLocked.equals(true));
+        final suggestions =
+            await (_db.select(matches)
+                  ..where(
+                    (row) =>
+                        row.sessionId.equals(sessionId) &
+                        row.courtId.equals(courtId) &
+                        row.status.equalsValue(MatchStatus.suggested) &
+                        row.origin.equalsValue(MatchOrigin.auto) &
+                        row.id.isNotInQuery(lockedMatches),
+                  )
+                  ..orderBy([(row) => OrderingTerm.asc(row.queuePosition)]))
+                .get();
+        final positions = {
+          for (final row in suggestions) row.id: row.queuePosition,
+        };
+        if (ids.length != positions.length ||
+            ids.toSet().length != positions.length ||
+            !ids.every(positions.containsKey)) {
+          throw StateError(
+            'The reorder must include each editable suggestion on court $courtId exactly once',
+          );
+        }
+        if (positions.values.toSet().length != positions.length) {
+          throw StateError(
+            'Editable suggestions on court $courtId share a queue position',
+          );
+        }
+
+        await _db.batch((batch) {
+          for (final (index, id) in ids.indexed) {
+            final position = suggestions[index].queuePosition;
+            if (positions[id] == position) continue;
+            batch.update(
+              matches,
+              MatchesCompanion(queuePosition: Value(position)),
+              where: (row) => row.id.equals(id),
+            );
+          }
+        });
+      },
+    );
+  }
+
   static String _newSuggestionId() {
     final bytes = List.generate(16, (_) => _random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
