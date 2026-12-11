@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:badminton_queue/badminton_queue.dart' as engine;
 import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
+import 'package:court_queue/features/dashboard/domain/session_dashboard_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
+import 'package:court_queue/features/queue/domain/waiting_queue_provider.dart';
 import 'package:court_queue/features/sessions/domain/session_providers.dart';
 import 'package:court_queue/main.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/semantics.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +44,100 @@ void main() {
 
     expect(find.text('Court not found.'), findsOneWidget);
     expect(find.text('Court 1'), findsNothing);
+  });
+
+  testWidgets('waiting strip scrolls in provider order at large text sizes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    const first = 'Zoe With a Long Name That Wraps';
+    const second = 'Amelia';
+    const last = 'Ben';
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDashboardProvider('session').overrideWith(
+            (ref) => AsyncData(
+              SessionDashboard(
+                courts: const [
+                  CourtDashboard(
+                    id: 'court',
+                    number: 1,
+                    isOperational: true,
+                    activeMatch: null,
+                    upcomingMatches: [],
+                  ),
+                ],
+                waitingPlayers: [
+                  for (final name in [first, second, last])
+                    WaitingPlayer(
+                      id: name,
+                      name: name,
+                      skill: 2,
+                      attendance: 'waiting',
+                      waitingSince: null,
+                      expectedDeparture: DateTime.utc(2026, 12, 4, 12),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const SessionDashboardScreen(sessionId: 'session'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final strip = find.byWidgetPredicate(
+      (widget) =>
+          widget is SingleChildScrollView &&
+          widget.scrollDirection == Axis.horizontal,
+    );
+    await tester.ensureVisible(find.text(first));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text(first)).dx,
+      lessThan(tester.getTopLeft(find.text(second)).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text(second)).dx,
+      lessThan(tester.getTopLeft(find.text(last)).dx),
+    );
+    expect(find.text(first).hitTestable(), findsOneWidget);
+    expect(find.text(last).hitTestable(), findsNothing);
+    expect(find.textContaining('Skill 2 · Waiting'), findsNWidgets(3));
+    expect(find.textContaining('Wait time unavailable'), findsNWidgets(3));
+    expect(find.textContaining('Expected departure'), findsNWidgets(3));
+    SemanticsNode? node = tester.getSemantics(find.text(first));
+    while (node != null &&
+        !node.getSemanticsData().hasAction(SemanticsAction.scrollLeft)) {
+      node = node.parent;
+    }
+    semantics.dispose();
+    expect(node, isNotNull);
+
+    await tester.dragFrom(
+      tester.getTopLeft(strip) + const Offset(280, 20),
+      const Offset(-275, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      tester.getTopLeft(strip) + const Offset(280, 20),
+      const Offset(-275, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(last).hitTestable(), findsOneWidget);
+    expect(find.text(first).hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('dashboard shows loading, missing, empty and error states', (
@@ -268,12 +365,42 @@ void main() {
       await tester.pumpAndSettle();
 
       const teams = 'Player 0 & Player 1 vs Player 2 & Player 3';
+      final waitingStrip = find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      );
+      Finder waitingPlayer(int index) => find.descendant(
+        of: waitingStrip,
+        matching: find.text('Player $index'),
+      );
       expect(find.text('Session dashboard'), findsOneWidget);
       expect(find.text('Available'), findsOneWidget);
       expect(find.text('Upcoming matches'), findsOneWidget);
       expect(find.text(teams), findsOneWidget);
       expect(find.text('Player 3'), findsOneWidget);
       expect(clockReads, 0);
+
+      await repository.setPlayerStatus(
+        cmdId: 'take-break',
+        sessionId: 'session',
+        membershipId: 'member-3',
+        status: AttendanceStatus.onBreak,
+        now: start,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Player 3'), findsNothing);
+      expect(find.text('Player 0'), findsOneWidget);
+
+      await repository.setPlayerStatus(
+        cmdId: 'return-from-break',
+        sessionId: 'session',
+        membershipId: 'member-3',
+        status: AttendanceStatus.waiting,
+        now: start,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Player 3'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Show upcoming matches'));
       await tester.pumpAndSettle();
@@ -364,6 +491,7 @@ void main() {
       expect(find.text('Court 2'), findsOneWidget);
       expect(find.text('2 of 3'), findsOneWidget);
       expect(find.text('No players waiting.'), findsOneWidget);
+      expect(waitingStrip, findsNothing);
       await tester.tap(find.byTooltip('Previous court'));
       await tester.pumpAndSettle();
       expect(find.text('Occupied'), findsOneWidget);
@@ -398,7 +526,10 @@ void main() {
       expect(find.text('Available'), findsOneWidget);
       expect(find.text(teams), findsNothing);
       expect(find.text('03:00 elapsed'), findsNothing);
-      expect(find.text('Player 3'), findsOneWidget);
+      expect(find.text('No players waiting.'), findsNothing);
+      for (var index = 0; index < 4; index++) {
+        expect(waitingPlayer(index), findsOneWidget);
+      }
       final readsAfterCompletion = clockReads;
       await tester.pump(const Duration(seconds: 2));
       expect(clockReads, readsAfterCompletion);

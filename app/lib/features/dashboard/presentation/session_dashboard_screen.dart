@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../matches/presentation/live_matches_screen.dart';
 import '../../matches/presentation/match_elapsed.dart';
+import '../../queue/domain/waiting_queue_provider.dart';
+import '../../queue/presentation/waiting_player_tile.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/session_dashboard_provider.dart';
 import 'upcoming_matches_sheet.dart';
@@ -52,11 +54,7 @@ class SessionDashboardScreen extends ConsumerWidget {
                 const ListTile(title: Text('No courts configured.')),
                 const Divider(),
               ],
-              const ListTile(title: Text('Waiting players')),
-              if (data.waitingPlayers.isEmpty)
-                const ListTile(title: Text('No players waiting.')),
-              for (final player in data.waitingPlayers)
-                ListTile(title: Text(player.name)),
+              _WaitingPlayerStrip(players: data.waitingPlayers),
             ],
           );
           if (data.courts.isEmpty) return waiting;
@@ -83,6 +81,46 @@ class SessionDashboardScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _WaitingPlayerStrip extends StatelessWidget {
+  const _WaitingPlayerStrip({required this.players});
+
+  final List<WaitingPlayer> players;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Column(
+      children: [
+        ListTile(
+          title: Semantics(header: true, child: const Text('Waiting players')),
+        ),
+        if (players.isEmpty)
+          const ListTile(title: Text('No players waiting.'))
+        else
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              primary: false,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final player in players)
+                    SizedBox(
+                      key: ValueKey(player.id),
+                      width: constraints.maxWidth.clamp(0.0, 240.0),
+                      child: Card(
+                        child: WaitingPlayerTile(player: player, now: now),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
