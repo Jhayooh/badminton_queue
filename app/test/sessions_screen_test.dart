@@ -222,7 +222,7 @@ void main() {
   ) async {
     final db = await _open(tester);
     await _openRoster(tester, db);
-    await tester.ensureVisible(find.text('Add court'));
+    await tester.scrollUntilVisible(find.text('Add court').hitTestable(), 150);
     await _tap(tester, 'Add court');
     final field = find.byType(TextField);
 
@@ -245,6 +245,7 @@ void main() {
     expect(find.text('Court 2'), findsOneWidget);
     expect((await db.select(db.courts).getSingle()).isOperational, isTrue);
 
+    await tester.scrollUntilVisible(find.text('Add court').hitTestable(), 150);
     await _tap(tester, 'Add court');
     await tester.enterText(field, '2');
     await _tap(tester, 'Add');
@@ -256,6 +257,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tap(tester, 'Friday doubles');
+    await tester.scrollUntilVisible(find.text('Court 2').hitTestable(), 150);
     expect(find.text('Court 2'), findsOneWidget);
   });
 
@@ -268,6 +270,135 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Queue'), findsOneWidget);
     expect(find.text('Add player'), findsOneWidget);
+  });
+
+  testWidgets('creates, activates and starts a manual match in SQLite', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = await _open(tester);
+    const names = ['Alex', 'Bea', 'Casey', 'Dee'];
+    for (final name in names) {
+      await PlayerRepository(db).createPlayer(
+        cmdId: 'profile-$name',
+        player: Player(id: name, name: name, skillLevel: 2),
+      );
+    }
+
+    await _tap(tester, 'Create session');
+    await tester.enterText(_field('Session name'), 'Friday doubles');
+    await _tap(tester, 'Save');
+    await _tap(tester, 'Friday doubles');
+    final planned = await db.select(db.sessions).getSingle();
+    expect(planned.status, SessionStatus.planned);
+    expect(planned.actualStartAt, isNull);
+    await _tap(tester, 'Manual match');
+    expect(
+      find.textContaining('Start the session from session details'),
+      findsOneWidget,
+    );
+    expect(find.text('Confirm match'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await db.customStatement("""
+      CREATE TRIGGER reject_start BEFORE INSERT ON session_events
+      WHEN NEW.kind = 'startSession'
+      BEGIN SELECT RAISE(ABORT, 'test activation failure'); END
+    """);
+    await _tap(tester, 'Start session');
+    expect(find.text('Could not start session. Try again.'), findsOneWidget);
+    expect(await db.select(db.sessions).getSingle(), planned);
+    await db.customStatement('DROP TRIGGER reject_start');
+    await _tap(tester, 'Start session');
+    final active = await db.select(db.sessions).getSingle();
+    expect(active.status, SessionStatus.active);
+    expect(active.version, planned.version + 1);
+    final activation = (await db.select(db.sessionEvents).get()).singleWhere(
+      (event) => event.kind == SessionCommandKind.startSession,
+    );
+    expect(active.actualStartAt, activation.occurredAt);
+    expect(find.text('Start session'), findsNothing);
+
+    await _tap(tester, 'Manual match');
+    expect(find.textContaining('No operational courts'), findsOneWidget);
+    expect(
+      find.text('Four available, unassigned players are required.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Confirm match'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Add court');
+    await tester.enterText(find.byType(TextField), '1');
+    await _tap(tester, 'Add');
+    final court = await db.select(db.courts).getSingle();
+
+    for (final name in names) {
+      await _tap(tester, 'Add player');
+      await _tap(tester, '$name · Level 2');
+      await tester.tap(find.byTooltip('Roster actions for $name'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Record arrival');
+    }
+
+    await _tap(tester, 'Manual match');
+    await tester.tap(find.byKey(const ValueKey('manual-match-court')));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Court 1');
+    for (final (index, name) in names.indexed) {
+      final team = index < 2 ? 'A' : 'B';
+      final slot = index % 2 + 1;
+      await tester.tap(find.byKey(ValueKey('Team $team · Player $slot')));
+      await tester.pumpAndSettle();
+      await _tap(tester, '$name (skill 2)');
+    }
+    await _tap(tester, 'Confirm match');
+    final confirmed = await db.select(db.matches).getSingle();
+    expect(confirmed.origin, MatchOrigin.manual);
+    expect(confirmed.status, MatchStatus.confirmed);
+    expect(confirmed.courtId, court.id);
+    await _tap(tester, 'Start match');
+    final playing = await db.select(db.matches).getSingle();
+    expect(playing.id, confirmed.id);
+    expect(playing.status, MatchStatus.inProgress);
+    expect(playing.actualStartAt, isNotNull);
+    expect(find.text('Playing'), findsOneWidget);
+  });
+
+  testWidgets('explains why manual setup is unavailable after a session ends', (
+    tester,
+  ) async {
+    final db = await _open(tester);
+    final now = DateTime.now().toUtc();
+    await SessionRepository(db).createSession(
+      cmdId: 'ended-session',
+      sessionId: 'ended',
+      details: SessionDetails(
+        name: 'Ended doubles',
+        plannedStartAt: now.subtract(const Duration(hours: 1)),
+        plannedEndAt: now,
+        actualStartAt: now.subtract(const Duration(hours: 1)),
+        actualEndAt: now,
+        defaultMatchDurationMinutes: 15,
+        status: SessionStatus.ended,
+      ),
+      now: now,
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Ended doubles');
+    expect(find.text('Start session'), findsNothing);
+    await _tap(tester, 'Manual match');
+    expect(find.text('This session has ended.'), findsOneWidget);
+    expect(find.text('Confirm match'), findsNothing);
   });
 
   testWidgets('rejects a stale picker choice after a committed roster add', (

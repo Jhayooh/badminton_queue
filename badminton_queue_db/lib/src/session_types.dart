@@ -40,6 +40,7 @@ enum SessionCommandKind {
   setEarlyLeaverPolicy,
   finalizeBilling,
   reorderCourtSuggestions,
+  startSession,
 }
 
 enum EarlyLeaverPolicy { full, waive, custom }

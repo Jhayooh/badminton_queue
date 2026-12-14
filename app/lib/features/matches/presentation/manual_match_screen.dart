@@ -3,6 +3,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../sessions/domain/session_providers.dart';
 import '../domain/manual_match.dart';
 
 class ManualMatchScreen extends ConsumerStatefulWidget {
@@ -31,28 +32,51 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
         setState(() => _approval = null);
       }
     });
-    final options = ref.watch(provider);
+    final session = ref.watch(sessionProvider(widget.sessionId));
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
         appBar: AppBar(title: const Text('Manual match')),
-        body: options.when(
+        body: session.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => Center(
             child: TextButton(
-              onPressed: () => ref
-                  .read(manualMatchCommandsProvider.notifier)
-                  .retryOptions(widget.sessionId),
-              child: const Text('Could not load match options. Retry'),
+              onPressed: () =>
+                  ref.invalidate(sessionProvider(widget.sessionId)),
+              child: const Text('Could not load session. Retry'),
             ),
           ),
-          data: (options) => options == null
-              ? const Center(child: Text('Session not found.'))
-              : _buildForm(options),
+          data: (row) => switch (row?.status) {
+            null => const Center(child: Text('Session not found.')),
+            SessionStatus.planned => const Center(
+              child: Text(
+                'Start the session from session details to set up a manual match.',
+              ),
+            ),
+            SessionStatus.ended => const Center(
+              child: Text('This session has ended.'),
+            ),
+            SessionStatus.active => _buildOptions(ref.watch(provider)),
+          },
         ),
       ),
     );
   }
+
+  Widget _buildOptions(AsyncValue<ManualMatchOptions?> options) => options.when(
+    loading: () => const Center(child: CircularProgressIndicator()),
+    error: (_, _) => Center(
+      child: TextButton(
+        onPressed: () => ref
+            .read(manualMatchCommandsProvider.notifier)
+            .retryOptions(widget.sessionId),
+        child: const Text('Could not load match options. Retry'),
+      ),
+    ),
+    data: (options) => options == null
+        ? const Center(child: Text('Session not found.'))
+        : _buildForm(options),
+  );
 
   Widget _buildForm(ManualMatchOptions options) {
     final preview = options.preview(_slots);
@@ -78,7 +102,8 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
           ],
           onChanged: _saving ? null : (id) => setState(() => _court = id),
         ),
-        if (options.courts.isEmpty) const Text('No operational courts.'),
+        if (options.courts.isEmpty)
+          const Text('No operational courts. Add a court in session details.'),
         if (options.players.length < 4)
           const Text('Four available, unassigned players are required.'),
         for (var index = 0; index < _slots.length; index++)
@@ -157,7 +182,7 @@ class _ManualMatchScreenState extends ConsumerState<ManualMatchScreen> {
             slots: List.unmodifiable(_slots),
             approval: approval,
           );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } on StaleManualMatchApproval catch (error) {
       if (!mounted) return;
       setState(() {

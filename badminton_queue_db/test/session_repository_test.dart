@@ -64,6 +64,52 @@ void main() {
         now: now,
       );
 
+  test('activation is idempotent and stale detail edits preserve it', () async {
+    final database = CourtQueueDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final repository = SessionRepository(database);
+    await repository.createSession(
+      cmdId: 'create-planned',
+      sessionId: 'planned',
+      details: details(),
+      now: start,
+    );
+    final actualStart = start.add(const Duration(minutes: 10));
+    await repository.startSession(
+      cmdId: 'start',
+      sessionId: 'planned',
+      now: actualStart,
+    );
+    final active = (await repository.watchSession('planned').first)!;
+    expect(active.status, SessionStatus.active);
+    expect(active.actualStartAt, actualStart.millisecondsSinceEpoch);
+    expect(active.plannedStartAt, start.millisecondsSinceEpoch);
+
+    await repository.startSession(
+      cmdId: 'start',
+      sessionId: 'planned',
+      now: end,
+    );
+    await expectLater(
+      repository.startSession(cmdId: 'restart', sessionId: 'planned', now: end),
+      throwsStateError,
+    );
+    expect(await repository.watchSession('planned').first, active);
+
+    await repository.updateSession(
+      cmdId: 'edit',
+      sessionId: 'planned',
+      details: details(name: 'Updated'),
+      now: end,
+      preserveLifecycle: true,
+    );
+    final updated = (await repository.watchSession('planned').first)!;
+    expect(updated.name, 'Updated');
+    expect(updated.status, SessionStatus.active);
+    expect(updated.actualStartAt, active.actualStartAt);
+    expect(updated.version, active.version + 1);
+  });
+
   test(
     'competing court writes across SQLite connections stay unique',
     () async {

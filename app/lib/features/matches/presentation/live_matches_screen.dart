@@ -51,7 +51,7 @@ class LiveMatchesScreen extends ConsumerWidget {
         actions: [
           if (courtId == null && matches.asData?.value != null)
             TextButton(
-              onPressed: () => Navigator.of(context).push<void>(
+              onPressed: () => Navigator.of(context).push<bool>(
                 MaterialPageRoute(
                   builder: (_) => ManualMatchScreen(sessionId: sessionId),
                 ),
