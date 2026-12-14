@@ -1,8 +1,10 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../domain/session_dashboard_provider.dart';
 import 'court_fallback.dart';
+import 'court_rally.dart';
 
 class DashboardCourt extends StatefulWidget {
   const DashboardCourt({super.key, required this.court});
@@ -44,25 +46,135 @@ class _DashboardCourtState extends State<DashboardCourt> {
 }
 
 const _sceneWidth = 800.0;
-const _sceneHeight = 385.0;
+const _sceneHeight = 409.0;
 const _ivory = Color(0xfff5f3e6);
 const _charcoal = Color(0xff171918);
 const _aqua = Color(0xff86e3d3);
 const _lavender = Color(0xffd2b2ff);
-const _teamA = [Offset(2, 1.2), Offset(4.55, 4.55)];
-const _teamB = [Offset(8.65, 1.6), Offset(12.65, 4.75)];
+const _teamA = [RallyPlayer.a1, RallyPlayer.a2];
+const _teamB = [RallyPlayer.b1, RallyPlayer.b2];
 
 Offset _project(double x, double y, [double z = 0]) =>
-    Offset(25 + 48 * x + 17 * y, 237 - 12.5 * x + 17 * y - 49 * z);
+    Offset(25 + 48 * x + 17 * y, 261 - 12.5 * x + 17 * y - 49 * z);
 
 /// The card summary supplies the semantic equivalent of the illustration.
-class IsometricCourt extends StatelessWidget {
+class IsometricCourt extends StatefulWidget {
   const IsometricCourt({super.key, required this.court});
 
   final CourtDashboard court;
 
   @override
+  State<IsometricCourt> createState() => _IsometricCourtState();
+}
+
+class _IsometricCourtState extends State<IsometricCourt>
+    with SingleTickerProviderStateMixin {
+  late final _rally = AnimationController(
+    vsync: this,
+    duration: CourtRally.duration,
+  );
+  late final AppLifecycleListener _lifecycle;
+  ScrollPosition? _scrollPosition;
+  bool _intersectsViewport = true;
+  bool _viewportCheckPending = false;
+  bool _visible = false;
+  bool _reduceMotion = false;
+
+  bool get _hasDoubles =>
+      widget.court.activeMatch != null &&
+      widget.court.teamAPlayers.length == _teamA.length &&
+      widget.court.teamBPlayers.length == _teamB.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _updatePlayback());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A window resize can change the vertical clip without resizing the art.
+    MediaQuery.sizeOf(context);
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (_scrollPosition != position) {
+      _scrollPosition?.removeListener(_scheduleViewportCheck);
+      _scrollPosition = position;
+      _intersectsViewport = position == null;
+      position?.addListener(_scheduleViewportCheck);
+    }
+    final routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _visible = routeIsCurrent && tickerEnabled && !_reduceMotion;
+    _scheduleViewportCheck();
+    _updatePlayback();
+  }
+
+  @override
+  void didUpdateWidget(covariant IsometricCourt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.court.activeMatch?.id != widget.court.activeMatch?.id) {
+      _rally.reset();
+    }
+    _scheduleViewportCheck();
+    _updatePlayback();
+  }
+
+  void _scheduleViewportCheck() {
+    if (_viewportCheckPending) return;
+    _viewportCheckPending = true;
+    // Scroll offsets can change before layout and paint update the transform.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _viewportCheckPending = false;
+      if (!mounted) return;
+
+      final box = context.findRenderObject()! as RenderBox;
+      final viewport = _scrollPosition == null
+          ? null
+          : RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) {
+        _intersectsViewport = true;
+      } else {
+        final clip = viewport.paintBounds;
+        final illustration = MatrixUtils.transformRect(
+          box.getTransformTo(viewport),
+          Offset.zero & box.size,
+        );
+        _intersectsViewport =
+            !clip.isEmpty &&
+            !illustration.isEmpty &&
+            clip.overlaps(illustration);
+      }
+      _updatePlayback();
+    });
+  }
+
+  void _updatePlayback() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final play =
+        _visible &&
+        _intersectsViewport &&
+        _hasDoubles &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+    if (play && !_rally.isAnimating) {
+      _rally.repeat();
+    } else if (!play && _rally.isAnimating) {
+      _rally.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollPosition?.removeListener(_scheduleViewportCheck);
+    _lifecycle.dispose();
+    _rally.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final court = widget.court;
     final a = court.activeMatch == null
         ? const <CourtPlayer>[]
         : court.teamAPlayers.take(_teamA.length).toList();
@@ -76,21 +188,27 @@ class IsometricCourt extends StatelessWidget {
           aspectRatio: _sceneWidth / _sceneHeight,
           child: LayoutBuilder(
             builder: (context, constraints) {
+              _scheduleViewportCheck();
               final scale = constraints.maxWidth / _sceneWidth;
               final labelWidth = constraints.maxWidth * .2;
 
-              Widget label(CourtPlayer player, Offset slot, bool teamA) {
-                final feet = _project(slot.dx, slot.dy) * scale;
+              Widget label(CourtPlayer player, RallyPlayer slot, bool teamA) {
+                final feet = _project(slot.feet.dx, slot.feet.dy) * scale;
                 final color = teamA ? _aqua : _lavender;
+                // Anchor A1's badge just past the head so its right edge
+                // stays clear of the overhead racket at the loop contact.
+                final isA1 = slot == RallyPlayer.a1;
+                final rightEdge = feet.dx + 17 * scale;
+                final left =
+                    (isA1 ? rightEdge - labelWidth : feet.dx - labelWidth / 2)
+                        .clamp(0.0, constraints.maxWidth - labelWidth);
                 return Positioned(
                   key: ValueKey(player.id),
-                  left: (feet.dx - labelWidth / 2).clamp(
-                    0.0,
-                    constraints.maxWidth - labelWidth,
-                  ),
+                  left: left,
                   bottom: constraints.maxHeight - feet.dy + 93 * scale,
-                  width: labelWidth,
-                  child: Center(
+                  width: isA1 ? rightEdge - left : labelWidth,
+                  child: Align(
+                    alignment: isA1 ? Alignment.centerRight : Alignment.center,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: _charcoal,
@@ -120,7 +238,11 @@ class IsometricCourt extends StatelessWidget {
                 children: [
                   RepaintBoundary(
                     child: CustomPaint(
-                      painter: _CourtPainter(a.length, b.length),
+                      painter: _CourtPainter(
+                        a.length,
+                        b.length,
+                        _hasDoubles && !_reduceMotion ? _rally : null,
+                      ),
                     ),
                   ),
                   for (var i = 0; i < a.length; i++)
@@ -138,10 +260,12 @@ class IsometricCourt extends StatelessWidget {
 }
 
 class _CourtPainter extends CustomPainter {
-  const _CourtPainter(this.teamACount, this.teamBCount);
+  _CourtPainter(this.teamACount, this.teamBCount, this.rally)
+    : super(repaint: rally);
 
   final int teamACount;
   final int teamBCount;
+  final Animation<double>? rally;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -158,12 +282,41 @@ class _CourtPainter extends CustomPainter {
         ).createShader(scene),
     );
     _floor(canvas);
+    final phase = rally?.value;
+    final shuttle = phase == null ? null : CourtRally.shuttle(phase);
+    if (shuttle != null) {
+      _oval(
+        canvas,
+        _project(shuttle.ground.dx, shuttle.ground.dy),
+        8,
+        4,
+        const Color(0x991f261b),
+      );
+    }
     for (var i = teamBCount - 1; i >= 0; i--) {
-      _player(canvas, _teamB[i], teamA: false, rear: i == 1);
+      _player(canvas, _teamB[i], rear: i == 1, phase: phase);
     }
     _net(canvas);
     for (var i = 0; i < teamACount; i++) {
-      _player(canvas, _teamA[i], teamA: true, rear: i == 0);
+      _player(canvas, _teamA[i], rear: i == 0, phase: phase);
+    }
+    if (phase != null && shuttle != null) {
+      final point = _project(
+        shuttle.ground.dx,
+        shuttle.ground.dy,
+        shuttle.height,
+      );
+      final next = CourtRally.shuttle(phase + .0001);
+      final ahead = _project(next.ground.dx, next.ground.dy, next.height);
+      canvas.save();
+      canvas.translate(point.dx, point.dy);
+      canvas.rotate((ahead - point).direction);
+      canvas.drawPath(
+        _polygon(const [Offset(-11, -4), Offset.zero, Offset(-11, 4)]),
+        Paint()..color = _ivory,
+      );
+      _oval(canvas, Offset.zero, 5, 5, const Color(0xffffe5a0));
+      canvas.restore();
     }
     canvas.restore();
   }
@@ -240,11 +393,12 @@ class _CourtPainter extends CustomPainter {
 
   void _player(
     Canvas canvas,
-    Offset slot, {
-    required bool teamA,
+    RallyPlayer slot, {
     required bool rear,
+    required double? phase,
   }) {
-    final feet = _project(slot.dx, slot.dy);
+    final feet = _project(slot.feet.dx, slot.feet.dy);
+    final teamA = slot.teamA;
     final shirt = teamA ? _aqua : _lavender;
     final shade = teamA ? const Color(0xff37a997) : const Color(0xff9b74cf);
     final shorts = teamA ? const Color(0xff1a3531) : const Color(0xff362b4c);
@@ -297,12 +451,25 @@ class _CourtPainter extends CustomPainter {
     _oval(canvas, const Offset(2, -80), 12, 15, skin);
     _oval(canvas, const Offset(1, -84), 11, 8, const Color(0xff28231f));
 
-    final elbow = rear && teamA ? const Offset(18, -74) : const Offset(14, -54);
-    final hand = rear && teamA ? const Offset(25, -84) : const Offset(24, -62);
-    final racket = rear && teamA
-        ? const Offset(36, -98)
-        : const Offset(42, -66);
+    var elbow = rear && teamA ? const Offset(18, -74) : const Offset(14, -54);
+    var hand = rear && teamA ? const Offset(25, -84) : const Offset(24, -62);
+    var racket = rear && teamA ? const Offset(36, -98) : const Offset(42, -66);
     const shoulder = Offset(9, -63);
+    if (phase != null) {
+      final worldContact = _project(
+        slot.contact.dx,
+        slot.contact.dy,
+        slot.contactHeight,
+      );
+      final contact = Offset(
+        (worldContact.dx - feet.dx) * (teamA ? 1 : -1),
+        worldContact.dy - feet.dy - crouch,
+      );
+      racket = CourtRally.racketHead(slot, phase, racket, contact);
+      final reach = racket - shoulder;
+      hand = racket - reach / reach.distance * 18;
+      elbow = Offset.lerp(shoulder, hand, .55)!.translate(-4, 4);
+    }
     limb(shoulder, elbow, skin, 6);
     limb(elbow, hand, skin, 5);
     limb(shoulder, Offset.lerp(shoulder, elbow, .5)!, shirt, 9);
@@ -321,7 +488,8 @@ class _CourtPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CourtPainter oldDelegate) =>
       teamACount != oldDelegate.teamACount ||
-      teamBCount != oldDelegate.teamBCount;
+      teamBCount != oldDelegate.teamBCount ||
+      rally != oldDelegate.rally;
 }
 
 Path _polygon(List<Offset> points) => Path()..addPolygon(points, true);

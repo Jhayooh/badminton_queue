@@ -266,11 +266,14 @@ class _CourtPagerState extends State<_CourtPager> {
             controller: _controller,
             itemCount: courts.length,
             onPageChanged: (index) => setState(() => _index = index),
-            itemBuilder: (context, index) => SingleChildScrollView(
-              primary: false,
-              child: DashboardCourt(
-                key: ValueKey(courts[index].id),
-                court: courts[index],
+            itemBuilder: (context, index) => TickerMode(
+              enabled: index == _index,
+              child: SingleChildScrollView(
+                primary: false,
+                child: DashboardCourt(
+                  key: ValueKey(courts[index].id),
+                  court: courts[index],
+                ),
               ),
             ),
           ),

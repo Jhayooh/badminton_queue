@@ -26,6 +26,17 @@ bool isCourtPaintBoundary(Widget widget) =>
     widget is RepaintBoundary && widget.child is CustomPaint;
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    // These dashboard tests settle navigation and layout. The rally tests
+    // exercise the repeating ticker independently.
+    final dispatcher = binding.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+  });
+
   testWidgets('standalone court fallbacks show availability and empty queues', (
     tester,
   ) async {
