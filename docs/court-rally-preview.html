@@ -1,0 +1,227 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CourtQueue | Doubles rally</title>
+<style>
+:root { color-scheme:dark; font: 16px/1.5 system-ui,sans-serif; background:#171918; color:#f5f3e6; }
+* { box-sizing:border-box; }
+body { margin:0; }
+main { max-width:1040px; margin:auto; padding:clamp(12px,4vw,36px); }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+h1 { font-size:clamp(24px,4vw,34px); margin:0; }
+button { min-height:44px; padding:0 16px; border:0; border-radius:8px; background:#cde96d; color:#171918; font:inherit; font-weight:750; cursor:pointer; }
+button:focus-visible { outline:3px solid #f5f3e6; outline-offset:4px; }
+figure { margin:16px 0; background:#242823; border:1px solid #555d4f; border-radius:16px; overflow:hidden; }
+.stage { position:relative; }
+canvas { display:block; width:100%; aspect-ratio:960 / 540; }
+.name { position:absolute; transform:translate(-50%,-100%); white-space:nowrap; background:#171918; border:1px solid; border-radius:12px; color:#f5f3e6; padding:0 6px; font-size:clamp(11px,1.7vw,17px); font-weight:750; pointer-events:none; }
+.a { color:#86e3d3; }.b { color:#d2b2ff; }
+.name.b { border-radius:4px; }
+figcaption { border-top:1px solid #555d4f; padding:12px 16px; }
+#shot { color:#cde96d; font-weight:750; }
+p { margin:0 0 6px; }
+details { padding-top:8px; }
+summary { cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>CourtQueue <span aria-hidden="true">·</span> Doubles rally</h1><button id="play" type="button">Play rally</button></header>
+<figure>
+<div class="stage">
+<canvas id="court" width="960" height="540" role="img" aria-label="Isometric badminton doubles court. Maya and Nico in aqua face Inez and Ravi in lavender. The four-shot sequence is listed below."></canvas>
+<span class="name a" id="maya" aria-hidden="true">Maya</span>
+<span class="name a" id="nico" aria-hidden="true">Nico</span>
+<span class="name b" id="inez" aria-hidden="true">Inez</span>
+<span class="name b" id="ravi" aria-hidden="true">Ravi</span>
+</div>
+<figcaption>
+<p id="shot" aria-hidden="true"></p>
+<p><strong class="a">Team A</strong> Maya &amp; Nico <span aria-hidden="true">·</span> <strong class="b">Team B</strong> Inez &amp; Ravi</p>
+<details><summary>Rally sequence</summary>
+<ol><li>Maya (A1) hits a high clear to Ravi (B2) at the backline.</li><li>Ravi smashes to Nico (A2).</li><li>Nico lifts a defensive return to Inez (B1).</li><li>Inez sends a controlled return to Maya.</li></ol>
+</details>
+</figcaption>
+</figure>
+</main>
+<script>
+"use strict";
+const canvas = document.querySelector("#court");
+const ctx = canvas.getContext("2d");
+const button = document.querySelector("#play");
+const shotLabel = document.querySelector("#shot");
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const players = [
+  {name:"Maya", x:2.0, y:1.2, side:1, reach:1, kit:["#86e3d3","#37a997","#1a3531"], skin:"#ad6e4c", z:2.40},
+  {name:"Ravi", x:12.65, y:4.75, side:-1, reach:-1, kit:["#d2b2ff","#9b74cf","#362b4c"], skin:"#b88160", z:2.42},
+  {name:"Nico", x:4.55, y:4.55, side:1, reach:1, kit:["#86e3d3","#37a997","#1a3531"], skin:"#e4ad87", z:1.10},
+  {name:"Inez", x:8.65, y:1.60, side:-1, reach:1, kit:["#d2b2ff","#9b74cf","#362b4c"], skin:"#d19163", z:1.56}
+];
+const shots = [
+  {title:"Maya → Ravi  /  High clear", duration:1.95, lift:3.25, ease:0.20},
+  {title:"Ravi → Nico  /  Smash", duration:0.72, lift:0.62, ease:0.10},
+  {title:"Nico → Inez  /  Defensive lift", duration:1.22, lift:1.54, ease:0.16},
+  {title:"Inez → Maya  /  Controlled return", duration:1.32, lift:1.44, ease:0.13}
+];
+const total = shots.reduce((time, shot) => time + shot.duration, 0);
+let shotStart = 0;
+for (const shot of shots) {
+  shot.start = shotStart;
+  shotStart += shot.duration;
+}
+const mix = (a,b,t) => a + (b-a)*t;
+const project = (x,y,z=0) => [105+48*x+17*y, 405-12.5*x+17*y-49*z];
+const contact = player => [player.x + player.side*0.49, player.y + player.reach*0.92, player.z];
+const pointAt = (index, u) => {
+  const shot = shots[index];
+  const from = contact(players[index]);
+  const to = contact(players[(index+1)%4]);
+  const p = u + shot.ease*u*(1-u);
+  return [mix(from[0],to[0],p), mix(from[1],to[1],p),
+    mix(from[2],to[2],p) + 4*shot.lift*p*(1-p)];
+};
+function line(a,b,color,width=1) {
+  ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b);
+  ctx.strokeStyle=color; ctx.lineWidth=width; ctx.lineCap="round"; ctx.stroke();
+}
+function poly(points,color) {
+  ctx.beginPath();
+  points.forEach(([x,y],i)=> i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+}
+function oval(x,y,rx,ry,color,rotation=0) {
+  ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rotation,0,Math.PI*2);
+  ctx.fillStyle=color; ctx.fill();
+}
+function floorLine(x1,y1,x2,y2) {
+  line(project(x1,y1),project(x2,y2),"#e9e8cc",1.8);
+}
+function floor() {
+  const corners = [[-.32,-.32],[13.72,-.32],[13.72,6.42],[-.32,6.42]];
+  const top = corners.map(([x,y])=>project(x,y));
+  const base = corners.map(([x,y])=>project(x,y,-.26));
+  const glow = ctx.createRadialGradient(480,325,20,480,325,475);
+  glow.addColorStop(0,"#323927"); glow.addColorStop(1,"#191c19");
+  ctx.fillStyle=glow; ctx.fillRect(0,0,960,540);
+  ctx.save(); ctx.shadowColor="#090b08"; ctx.shadowBlur=23; ctx.shadowOffsetY=11;
+  poly(base,"#20251a");
+  ctx.restore();
+  poly([top[0],top[3],base[3],base[0]],"#343b1f");
+  poly([top[3],top[2],base[2],base[3]],"#424a23");
+  const surface = ctx.createLinearGradient(140,410,760,260);
+  surface.addColorStop(0,"#515e2d"); surface.addColorStop(.53,"#65743a"); surface.addColorStop(1,"#505e2b");
+  poly(top,surface);
+  for (const y of [0,.46,5.64,6.1]) floorLine(0,y,13.4,y);
+  for (const x of [0,.76,4.72,8.68,12.64,13.4]) floorLine(x,0,x,6.1);
+  floorLine(0,3.05,4.72,3.05); floorLine(8.68,3.05,13.4,3.05);
+}
+function net() {
+  const tape = y => 1.524 + .026*Math.pow(2*y/6.1-1,2);
+  const at = (y,drop=0) => project(6.7,y,tape(y)-drop);
+  poly([at(0),at(6.1),at(6.1,.76),at(0,.76)],"rgba(18,28,22,.32)");
+  for (let i=0;i<=42;i++) {
+    const y=6.1*i/42;
+    line(at(y),at(y,.76),"#afc1aa70",.7);
+  }
+  for (let row=0;row<=7;row++) {
+    for (let i=0;i<16;i++) {
+      line(at(6.1*i/16,row*.76/7),at(6.1*(i+1)/16,row*.76/7),
+        row===0 ? "#f5f3e6" : "#afc1aa70",row===0 ? 3 : .7);
+    }
+  }
+  for (const y of [0,6.1]) {
+    line(project(6.7,y),at(y),"#d9ddc9",5);
+    oval(...project(6.7,y),4,2,"#2e3829");
+  }
+}
+function athlete(player,index,time) {
+  const offset = (time-shots[index].start+total*1.5)%total-total/2;
+  const stroke = Math.max(0,1-Math.abs(offset)/(offset<0 ? .36 : .42));
+  const extension = stroke*stroke*(3-2*stroke);
+  const step = .08*Math.sin(time*2*Math.PI/total+index);
+  const [x,y] = project(player.x+step*(1-extension),player.y);
+  const swing = player.reach;
+  const [light,shade,shorts] = player.kit;
+  const knee = 4*Math.abs(Math.sin(time*4*Math.PI/total+index))*(1-extension);
+  const head = [x+2*swing,y-80+knee];
+  const shoulder = [x+8*swing,y-65+knee];
+  const otherShoulder = [x-9*swing,y-63+knee];
+  oval(x+7,y+2,23,6,"#232c1db8",-.09);
+  line([x-6,y-36+knee],[x-11,y-19+knee],shorts,11);
+  line([x+6,y-36+knee],[x+13,y-21],shorts,11);
+  line([x-11,y-19+knee],[x-15,y-5],player.skin,6);
+  line([x+13,y-21],[x+17,y-5],player.skin,7);
+  line([x-14,y-7],[x-16,y-3],"#d2dacb",5);
+  line([x+16,y-8],[x+17,y-4],"#edf0df",5);
+  line([x-19,y-2],[x-12,y-2],"#c3ccb9",5);
+  line([x+15,y-2],[x+23,y-2],"#f5f3e6",5);
+  const freeElbow = [x-14*swing,y-49+knee-8*extension];
+  line(otherShoulder,freeElbow,player.skin,6);
+  line(freeElbow,[x-(9+10*extension)*swing,y-44+knee-15*extension],player.skin,5);
+  poly([[x-10,y-66+knee],[x+10,y-66+knee],[x+7,y-38+knee],[x-7,y-38+knee]],shade);
+  poly([[x-9,y-65+knee],[x+6,y-65+knee],[x+2,y-40+knee],[x-7,y-39+knee]],light);
+  line([head[0],head[1]+5],[head[0],head[1]+14],player.skin,5);
+  oval(head[0],head[1],5.6,7.1,player.skin);
+  oval(head[0]-swing,head[1]-4,5.3,3.9,"#28231f",-.12);
+  const target = project(...contact(player));
+  const ready = [x+(32+2*Math.sin(time*2*Math.PI/total))*swing,y-63+knee];
+  const headOfRacket = [mix(ready[0],target[0],extension),mix(ready[1],target[1],extension)];
+  const angle = Math.atan2(headOfRacket[1]-shoulder[1],headOfRacket[0]-shoulder[0]);
+  const hand = [headOfRacket[0]-19*Math.cos(angle),headOfRacket[1]-19*Math.sin(angle)];
+  const elbow = [mix(shoulder[0],hand[0],.55)-4*swing,mix(shoulder[1],hand[1],.55)+7*(1-extension)];
+  line(shoulder,elbow,player.skin,6);
+  line(elbow,hand,player.skin,5);
+  line(shoulder,[mix(shoulder[0],elbow[0],.55),mix(shoulder[1],elbow[1],.55)],light,8);
+  line(hand,headOfRacket,"#e4eddb",1.7);
+  oval(...headOfRacket,8,4.8,"#b6c8af",angle);
+  oval(...headOfRacket,6.2,3.4,"#354233",angle);
+  line([headOfRacket[0]-3,headOfRacket[1]],[headOfRacket[0]+3,headOfRacket[1]],"#e4eddb",.7);
+  const label = document.getElementById(player.name.toLowerCase());
+  label.style.left = (head[0]/960*100)+"%";
+  label.style.top = ((head[1]-12)/540*100)+"%";
+}
+function render(time) {
+  const index = shots.findLastIndex(shot=>time>=shot.start);
+  const shot = shots[index];
+  const phase = (time-shot.start)/shot.duration;
+  const world = pointAt(index,phase);
+  const point = project(...world);
+  const previous = project(...pointAt(index,Math.max(0,phase-.025)));
+  const next = project(...pointAt(index,Math.min(1,phase+.025)));
+  const direction = Math.atan2(next[1]-previous[1],next[0]-previous[0]);
+  floor();
+  oval(...project(world[0],world[1]),4,2,"#1f261b9a");
+  athlete(players[1],1,time); athlete(players[3],3,time);
+  net();
+  athlete(players[0],0,time); athlete(players[2],2,time);
+  ctx.save(); ctx.translate(...point); ctx.rotate(direction);
+  poly([[-10,-4],[-2,-1.9],[-2,1.9],[-10,4]],"#f5f3e6");
+  oval(0,0,2.5,2.25,"#fff5cb");
+  ctx.restore();
+  if (shotLabel.textContent!==shot.title) shotLabel.textContent=shot.title;
+}
+let time=0;
+let frameId=null;
+let lastFrame=null;
+function tick(now) {
+  if (lastFrame!==null) time=(time+Math.min(.05,(now-lastFrame)/1000))%total;
+  lastFrame=now;
+  render(time);
+  frameId=requestAnimationFrame(tick);
+}
+function setPlaying(playing) {
+  if (frameId!==null) cancelAnimationFrame(frameId);
+  lastFrame=null;
+  frameId=playing ? requestAnimationFrame(tick) : null;
+  button.textContent=playing ? "Pause rally" : "Play rally";
+}
+button.addEventListener("click",()=>setPlaying(frameId===null));
+motion.addEventListener("change",event=>{ if (event.matches) setPlaying(false); });
+render(time);
+setPlaying(!motion.matches);
+</script>
+</body>
+</html>
+
