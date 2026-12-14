@@ -988,6 +988,7 @@ class SessionRepository {
           actualStart: _utcTime(match.actualStartAt),
           pausedAt: _utcTime(match.pausedAt),
           pausedTotalMs: match.pausedTotalMs,
+          playedDurationMs: match.playedDurationMs,
           expectedDurationSec: match.expectedDurationSec,
           hasLockedAssignments: members.any((member) => member.isLocked),
         ),

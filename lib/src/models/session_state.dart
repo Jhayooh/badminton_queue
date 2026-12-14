@@ -78,6 +78,7 @@ class Match {
     this.actualStart,
     this.pausedAt,
     this.pausedTotalMs = 0,
+    this.playedDurationMs,
     this.expectedDurationSec = 900,
     this.hasLockedAssignments = false,
   });
@@ -98,6 +99,9 @@ class Match {
 
   /// Milliseconds accumulated across prior pauses.
   final int pausedTotalMs;
+
+  /// Persisted playing time, when recorded at completion.
+  final int? playedDurationMs;
   final int expectedDurationSec;
   final bool hasLockedAssignments;
 
