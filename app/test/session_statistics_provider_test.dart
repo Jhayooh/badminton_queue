@@ -44,21 +44,53 @@ void main() {
 
       final repository = await container.read(sessionRepositoryProvider.future);
       final start = DateTime.utc(2026, 12, 3);
+      final details = SessionDetails(
+        name: 'Doubles',
+        status: SessionStatus.active,
+        plannedStartAt: start,
+        plannedEndAt: start.add(const Duration(hours: 2)),
+        defaultMatchDurationMinutes: 18,
+      );
       await repository.createSession(
         cmdId: 'create',
         sessionId: 'session',
         now: start,
-        details: SessionDetails(
-          name: 'Doubles',
-          status: SessionStatus.active,
-          plannedStartAt: start,
-          plannedEndAt: start.add(const Duration(hours: 2)),
-          defaultMatchDurationMinutes: 18,
-        ),
+        details: details,
       );
       final initial = await empty.future;
       expect(initial.playedDuration, Duration.zero);
       expect(initial.byCourt, isEmpty);
+
+      await repository.createSession(
+        cmdId: 'create-other',
+        sessionId: 'other-session',
+        now: start,
+        details: details,
+      );
+      await database.transaction(() async {
+        await database
+            .into(database.courts)
+            .insert(
+              CourtsCompanion.insert(
+                id: 'other-court',
+                sessionId: 'other-session',
+                number: 2,
+              ),
+            );
+        await database
+            .into(database.matches)
+            .insert(
+              MatchesCompanion.insert(
+                id: 'other-completed',
+                sessionId: 'other-session',
+                courtId: const Value('other-court'),
+                status: MatchStatus.completed,
+                origin: MatchOrigin.manual,
+                expectedDurationSec: 900,
+                playedDurationMs: const Value(9999),
+              ),
+            );
+      });
 
       await seedDashboardCourtsAndMatches(database);
       await repository.startMatch(
