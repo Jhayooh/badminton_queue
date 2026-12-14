@@ -1128,14 +1128,43 @@ class SessionRepository {
     required String sessionId,
     required SessionDetails details,
     required DateTime now,
+    bool preserveLifecycle = false,
   }) => _runCommand(
     cmdId,
     sessionId,
     SessionCommandKind.updateSession,
     now,
     () async {
-      await _writeSession(sessionId, _details(details));
+      final changes = _details(details);
+      await _writeSession(
+        sessionId,
+        preserveLifecycle
+            ? changes.copyWith(
+                status: const Value.absent(),
+                actualStartAt: const Value.absent(),
+                actualEndAt: const Value.absent(),
+              )
+            : changes,
+      );
     },
+  );
+
+  Future<void> startSession({
+    required String cmdId,
+    required String sessionId,
+    required DateTime now,
+  }) => _runCommand(
+    cmdId,
+    sessionId,
+    SessionCommandKind.startSession,
+    now,
+    () => _writeSession(
+      sessionId,
+      SessionsCompanion(
+        status: const Value(SessionStatus.active),
+        actualStartAt: Value(now.millisecondsSinceEpoch),
+      ),
+    ),
   );
 
   Future<void> deleteSession({
@@ -1966,6 +1995,10 @@ class SessionRepository {
       final session = await _session(sessionId).getSingleOrNull();
       if (session == null) {
         throw StateError('Session $sessionId does not exist');
+      }
+      if (kind == SessionCommandKind.startSession &&
+          session.status != SessionStatus.planned) {
+        throw StateError('Only a planned session can be started');
       }
       if (kind == SessionCommandKind.addCourt &&
           session.status == SessionStatus.ended) {

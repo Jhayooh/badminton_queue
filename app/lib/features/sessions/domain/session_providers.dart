@@ -61,9 +61,6 @@ class SessionCommands extends Notifier<void> {
       plannedStartAt: plannedStart.toUtc(),
       plannedEndAt: plannedEnd.toUtc(),
       defaultMatchDurationMinutes: durationMinutes,
-      status: existing?.status ?? SessionStatus.planned,
-      actualStartAt: _utcTime(existing?.actualStartAt),
-      actualEndAt: _utcTime(existing?.actualEndAt),
     );
     final cmdId = _uuid.v4();
     if (existing == null) {
@@ -79,8 +76,18 @@ class SessionCommands extends Notifier<void> {
         sessionId: existing.id,
         details: details,
         now: now,
+        preserveLifecycle: true,
       );
     }
+  }
+
+  Future<void> start(String id) async {
+    final repository = await ref.read(sessionRepositoryProvider.future);
+    await repository.startSession(
+      cmdId: _uuid.v4(),
+      sessionId: id,
+      now: DateTime.now().toUtc(),
+    );
   }
 
   Future<void> delete(String id) async {
@@ -141,8 +148,4 @@ class SessionCommands extends Notifier<void> {
       now: DateTime.now().toUtc(),
     );
   }
-
-  DateTime? _utcTime(int? milliseconds) => milliseconds == null
-      ? null
-      : DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
 }

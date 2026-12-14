@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../expenses/presentation/draft_expenses_dialog.dart';
 import '../../expenses/presentation/expense_estimate_dialog.dart';
+import '../../matches/presentation/manual_match_screen.dart';
 import '../domain/session_providers.dart';
 import 'session_courts.dart';
 import 'session_dialog.dart';
@@ -13,13 +14,37 @@ import 'session_end.dart';
 import 'session_roster.dart';
 import 'session_statistics_dialog.dart';
 
-class SessionScreen extends ConsumerWidget {
+class SessionScreen extends ConsumerStatefulWidget {
   const SessionScreen({super.key, required this.id});
 
   final String id;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SessionScreen> createState() => _SessionScreenState();
+}
+
+class _SessionScreenState extends ConsumerState<SessionScreen> {
+  bool _starting = false;
+  bool _startFailed = false;
+
+  Future<void> _start() async {
+    if (_starting) return;
+    setState(() {
+      _starting = true;
+      _startFailed = false;
+    });
+    try {
+      await ref.read(sessionCommandsProvider.notifier).start(widget.id);
+    } catch (_) {
+      if (mounted) setState(() => _startFailed = true);
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.id;
     final session = ref.watch(sessionProvider(id));
     return Scaffold(
       appBar: AppBar(title: Text(session.value?.name ?? 'Session')),
@@ -47,10 +72,35 @@ class SessionScreen extends ConsumerWidget {
                 title: const Text('Default match duration'),
                 subtitle: Text('${row.defaultMatchDurationMinutes} min'),
               ),
+              if (_startFailed && row.status == SessionStatus.planned)
+                const Text('Could not start session. Try again.'),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (row.status == SessionStatus.planned)
+                    FilledButton(
+                      onPressed: _starting ? null : _start,
+                      child: Text(
+                        _starting ? 'Starting session…' : 'Start session',
+                      ),
+                    ),
+                  OutlinedButton(
+                    onPressed: () async {
+                      final confirmed = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => ManualMatchScreen(sessionId: id),
+                        ),
+                      );
+                      if (confirmed == true && context.mounted) {
+                        context.pushNamed(
+                          'sessionLiveMatches',
+                          pathParameters: {'id': id},
+                        );
+                      }
+                    },
+                    child: const Text('Manual match'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => context.pushNamed(
                       'sessionDashboard',
@@ -98,11 +148,13 @@ class SessionScreen extends ConsumerWidget {
                     child: const Text('Expense estimate'),
                   ),
                   FilledButton.icon(
-                    onPressed: () => showDialog<bool>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => SessionDialog(existing: row),
-                    ),
+                    onPressed: _starting
+                        ? null
+                        : () => showDialog<bool>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => SessionDialog(existing: row),
+                          ),
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Edit session'),
                   ),
