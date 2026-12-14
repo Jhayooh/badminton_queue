@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../domain/session_dashboard_provider.dart';
 import 'court_fallback.dart';
@@ -73,6 +74,9 @@ class _IsometricCourtState extends State<IsometricCourt>
     duration: CourtRally.duration,
   );
   late final AppLifecycleListener _lifecycle;
+  ScrollPosition? _scrollPosition;
+  bool _intersectsViewport = true;
+  bool _viewportCheckPending = false;
   bool _visible = false;
   bool _reduceMotion = false;
 
@@ -90,10 +94,20 @@ class _IsometricCourtState extends State<IsometricCourt>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // A window resize can change the vertical clip without resizing the art.
+    MediaQuery.sizeOf(context);
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (_scrollPosition != position) {
+      _scrollPosition?.removeListener(_scheduleViewportCheck);
+      _scrollPosition = position;
+      _intersectsViewport = position == null;
+      position?.addListener(_scheduleViewportCheck);
+    }
     final routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _visible = routeIsCurrent && tickerEnabled && !_reduceMotion;
+    _scheduleViewportCheck();
     _updatePlayback();
   }
 
@@ -103,13 +117,44 @@ class _IsometricCourtState extends State<IsometricCourt>
     if (oldWidget.court.activeMatch?.id != widget.court.activeMatch?.id) {
       _rally.reset();
     }
+    _scheduleViewportCheck();
     _updatePlayback();
+  }
+
+  void _scheduleViewportCheck() {
+    if (_viewportCheckPending) return;
+    _viewportCheckPending = true;
+    // Scroll offsets can change before layout and paint update the transform.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _viewportCheckPending = false;
+      if (!mounted) return;
+
+      final box = context.findRenderObject()! as RenderBox;
+      final viewport = _scrollPosition == null
+          ? null
+          : RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) {
+        _intersectsViewport = true;
+      } else {
+        final clip = viewport.paintBounds;
+        final illustration = MatrixUtils.transformRect(
+          box.getTransformTo(viewport),
+          Offset.zero & box.size,
+        );
+        _intersectsViewport =
+            !clip.isEmpty &&
+            !illustration.isEmpty &&
+            clip.overlaps(illustration);
+      }
+      _updatePlayback();
+    });
   }
 
   void _updatePlayback() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final play =
         _visible &&
+        _intersectsViewport &&
         _hasDoubles &&
         (lifecycle == null || lifecycle == AppLifecycleState.resumed);
     if (play && !_rally.isAnimating) {
@@ -121,6 +166,7 @@ class _IsometricCourtState extends State<IsometricCourt>
 
   @override
   void dispose() {
+    _scrollPosition?.removeListener(_scheduleViewportCheck);
     _lifecycle.dispose();
     _rally.dispose();
     super.dispose();
@@ -142,21 +188,27 @@ class _IsometricCourtState extends State<IsometricCourt>
           aspectRatio: _sceneWidth / _sceneHeight,
           child: LayoutBuilder(
             builder: (context, constraints) {
+              _scheduleViewportCheck();
               final scale = constraints.maxWidth / _sceneWidth;
               final labelWidth = constraints.maxWidth * .2;
 
               Widget label(CourtPlayer player, RallyPlayer slot, bool teamA) {
                 final feet = _project(slot.feet.dx, slot.feet.dy) * scale;
                 final color = teamA ? _aqua : _lavender;
+                // Anchor A1's badge just past the head so its right edge
+                // stays clear of the overhead racket at the loop contact.
+                final isA1 = slot == RallyPlayer.a1;
+                final rightEdge = feet.dx + 17 * scale;
+                final left =
+                    (isA1 ? rightEdge - labelWidth : feet.dx - labelWidth / 2)
+                        .clamp(0.0, constraints.maxWidth - labelWidth);
                 return Positioned(
                   key: ValueKey(player.id),
-                  left: (feet.dx - labelWidth / 2).clamp(
-                    0.0,
-                    constraints.maxWidth - labelWidth,
-                  ),
+                  left: left,
                   bottom: constraints.maxHeight - feet.dy + 93 * scale,
-                  width: labelWidth,
-                  child: Center(
+                  width: isA1 ? rightEdge - left : labelWidth,
+                  child: Align(
+                    alignment: isA1 ? Alignment.centerRight : Alignment.center,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: _charcoal,

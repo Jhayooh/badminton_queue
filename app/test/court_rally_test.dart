@@ -1,9 +1,13 @@
+import 'package:badminton_queue_db/badminton_queue_db.dart' show MatchStatus;
 import 'package:court_queue/features/dashboard/domain/session_dashboard_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/court_rally.dart';
 import 'package:court_queue/features/dashboard/presentation/isometric_court.dart';
+import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -39,6 +43,139 @@ void main() {
       greaterThan(CourtRally.shuttle(.48).height),
     );
   });
+
+  testWidgets('scrolling the dashboard court out of view stops rally frames', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionDashboardProvider('rally').overrideWith(
+            (ref) => AsyncData(
+              SessionDashboard(
+                courts: [
+                  CourtDashboard(
+                    id: _court.id,
+                    number: _court.number,
+                    isOperational: _court.isOperational,
+                    activeMatch: _court.activeMatch,
+                    teamAPlayers: _court.teamAPlayers,
+                    teamBPlayers: _court.teamBPlayers,
+                    upcomingMatches: List.generate(
+                      12,
+                      (index) => UpcomingCourtMatch(
+                        id: 'next-$index',
+                        teamA: 'Eva & Fay',
+                        teamB: 'Gil & Hal',
+                        status: MatchStatus.confirmed,
+                      ),
+                    ),
+                  ),
+                ],
+                waitingPlayers: const [],
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: SessionDashboardScreen(sessionId: 'rally'),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(binding.hasScheduledFrame, isTrue);
+
+    final art = find.byType(IsometricCourt);
+    final scroll = find.ancestor(
+      of: art,
+      matching: find.byType(SingleChildScrollView),
+    );
+    final position = Scrollable.of(
+      tester.element(art),
+      axis: Axis.vertical,
+    ).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.getBottomLeft(art).dy,
+      lessThanOrEqualTo(tester.getTopLeft(scroll).dy),
+    );
+    expect(binding.hasScheduledFrame, isFalse);
+
+    position.jumpTo(position.minScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(art).overlaps(tester.getRect(scroll)), isTrue);
+    expect(binding.hasScheduledFrame, isTrue);
+    expect(find.text('16:00 elapsed'), findsOneWidget);
+  });
+
+  testWidgets(
+    'A1 badge leaves the racket and shuttle visible at loop contact',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const boundaryKey = ValueKey('rally capture');
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 506,
+              child: RepaintBoundary(
+                key: boundaryKey,
+                child: IsometricCourt(court: _court),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final art = find.byKey(boundaryKey);
+      final badge = find
+          .ancestor(
+            of: find.text('Ana & Jo'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first;
+      // A1's projected contact in the 800-wide scene.
+      const scale = 506 / 800;
+      const contact = Offset(180.56 * scale, 148.315 * scale);
+      final globalContact = tester.getTopLeft(art) + contact;
+      expect(
+        tester
+            .getRect(badge)
+            .overlaps(
+              Rect.fromCircle(center: globalContact, radius: 12 * scale),
+            ),
+        isFalse,
+      );
+      expect(tester.widget<Text>(find.text('Ana & Jo')).style!.fontSize, 14);
+
+      final boundary = tester.renderObject<RenderRepaintBoundary>(art);
+      for (final elapsed in [Duration.zero, CourtRally.duration]) {
+        await tester.pump(elapsed);
+        final centerColor = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final pixels = (await image.toByteData())!;
+            final index =
+                (contact.dy * 2).floor() * image.width +
+                (contact.dx * 2).floor();
+            return pixels.getUint32(index * 4);
+          } finally {
+            image.dispose();
+          }
+        });
+        expect(
+          centerColor,
+          0xffe5a0ff,
+          reason: 'Shuttle at ${elapsed.inMilliseconds} ms',
+        );
+      }
+    },
+  );
 
   testWidgets('rally stops in background, hidden court and reduced motion', (
     tester,
