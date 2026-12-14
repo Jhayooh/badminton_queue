@@ -27,6 +27,14 @@ final sessionDashboardProvider = Provider.autoDispose
         final names = {
           for (final player in session.players) player.id: player.name,
         };
+        final activeMatches = {
+          for (final match in session.matches)
+            if (match.isActive) match.id: match,
+        };
+        List<CourtPlayer> roster(List<String> ids) => List.unmodifiable([
+          for (final id in ids) (id: id, name: names[id] ?? 'Unknown player'),
+        ]);
+
         String teamNames(List<String> ids) => ids.isEmpty
             ? 'Unavailable'
             : ids.map((id) => names[id] ?? 'Unknown player').join(' & ');
@@ -67,6 +75,12 @@ final sessionDashboardProvider = Provider.autoDispose
                 number: court.number,
                 isOperational: court.isOperational,
                 activeMatch: activeByCourt[court.id],
+                teamAPlayers: roster(
+                  activeMatches[activeByCourt[court.id]?.id]?.teamA ?? const [],
+                ),
+                teamBPlayers: roster(
+                  activeMatches[activeByCourt[court.id]?.id]?.teamB ?? const [],
+                ),
                 upcomingMatches: List.unmodifiable(
                   upcomingByCourt[court.id] ?? const [],
                 ),
@@ -89,6 +103,8 @@ class SessionDashboard {
   final List<WaitingPlayer> waitingPlayers;
 }
 
+typedef CourtPlayer = ({String id, String name});
+
 class CourtDashboard {
   const CourtDashboard({
     required this.id,
@@ -96,6 +112,8 @@ class CourtDashboard {
     required this.isOperational,
     required this.activeMatch,
     required this.upcomingMatches,
+    this.teamAPlayers = const [],
+    this.teamBPlayers = const [],
   });
 
   final String id;
@@ -103,6 +121,8 @@ class CourtDashboard {
   final bool isOperational;
   final LiveMatchRow? activeMatch;
   final List<UpcomingCourtMatch> upcomingMatches;
+  final List<CourtPlayer> teamAPlayers;
+  final List<CourtPlayer> teamBPlayers;
 
   bool get isAvailable => isOperational && activeMatch == null;
 }

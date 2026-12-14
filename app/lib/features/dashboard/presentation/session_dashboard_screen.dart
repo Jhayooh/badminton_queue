@@ -8,7 +8,7 @@ import '../../queue/domain/waiting_queue_provider.dart';
 import '../../queue/presentation/waiting_player_tile.dart';
 import '../../sessions/domain/session_providers.dart';
 import '../domain/session_dashboard_provider.dart';
-import 'court_fallback.dart';
+import 'isometric_court.dart';
 import 'upcoming_matches_sheet.dart';
 
 class SessionDashboardScreen extends ConsumerWidget {
@@ -268,7 +268,10 @@ class _CourtPagerState extends State<_CourtPager> {
             onPageChanged: (index) => setState(() => _index = index),
             itemBuilder: (context, index) => SingleChildScrollView(
               primary: false,
-              child: CourtFallback(court: courts[index]),
+              child: DashboardCourt(
+                key: ValueKey(courts[index].id),
+                court: courts[index],
+              ),
             ),
           ),
         ),

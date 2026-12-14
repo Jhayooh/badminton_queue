@@ -5,6 +5,7 @@ import 'package:badminton_queue_db/badminton_queue_db.dart';
 import 'package:court_queue/data/database_provider.dart';
 import 'package:court_queue/features/dashboard/domain/session_dashboard_provider.dart';
 import 'package:court_queue/features/dashboard/presentation/court_fallback.dart';
+import 'package:court_queue/features/dashboard/presentation/isometric_court.dart';
 import 'package:court_queue/features/dashboard/presentation/session_dashboard_screen.dart';
 import 'package:court_queue/features/matches/domain/live_matches_provider.dart';
 import 'package:court_queue/features/matches/presentation/live_matches_screen.dart';
@@ -15,10 +16,14 @@ import 'package:drift/native.dart';
 import 'package:flutter/semantics.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/dashboard_fixture.dart';
+
+bool isCourtPaintBoundary(Widget widget) =>
+    widget is RepaintBoundary && widget.child is CustomPaint;
 
 void main() {
   testWidgets('standalone court fallbacks show availability and empty queues', (
@@ -50,9 +55,10 @@ void main() {
     }
   });
 
-  testWidgets('court fallback shows the same match data in both layouts', (
+  testWidgets('court views share match data in compact and wide layouts', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(400, 800));
     await tester.pumpWidget(
@@ -69,12 +75,20 @@ void main() {
                     activeMatch: LiveMatchRow(
                       id: 'active',
                       courtNumber: 1,
-                      teamA: 'Ana & Bea',
+                      teamA: 'Ana & Jo & Bea',
                       teamB: 'Cal & Dan',
                       elapsed: Duration(minutes: 16),
                       isPaused: true,
                       expectedDuration: Duration(minutes: 15),
                     ),
+                    teamAPlayers: [
+                      (id: 'ana', name: 'Ana & Jo'),
+                      (id: 'bea', name: 'Bea'),
+                    ],
+                    teamBPlayers: [
+                      (id: 'cal', name: 'Cal'),
+                      (id: 'dan', name: 'Dan'),
+                    ],
                     upcomingMatches: [
                       UpcomingCourtMatch(
                         id: 'next',
@@ -97,31 +111,68 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    void checkCourt() {
-      final fallback = find.byType(CourtFallback);
-      expect(fallback, findsOneWidget);
+    void checkSummary() {
       for (final label in [
         'Court 1',
         'Occupied',
-        'Ana & Bea vs Cal & Dan',
+        'Ana & Jo & Bea vs Cal & Dan',
         '16:00 elapsed · Paused · Overtime',
         'Upcoming matches',
         'Eva & Fay vs Gil & Hal',
       ]) {
-        expect(
-          find
-              .descendant(of: fallback, matching: find.text(label))
-              .hitTestable(),
-          findsOneWidget,
-        );
+        expect(find.text(label), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     }
 
-    checkCourt();
+    checkSummary();
+    final art = find.byType(IsometricCourt);
+    expect(art, findsOneWidget);
+    expect(
+      find.descendant(
+        of: art,
+        matching: find.byWidgetPredicate(isCourtPaintBoundary),
+      ),
+      findsOneWidget,
+    );
+    for (final name in ['Ana & Jo', 'Bea', 'Cal', 'Dan']) {
+      expect(
+        find.descendant(of: art, matching: find.text(name)),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(name), findsNothing);
+    }
+    expect(
+      find.bySemanticsLabel(RegExp(r'Ana & Jo & Bea vs Cal & Dan')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Show 2D view'));
+    await tester.pumpAndSettle();
+    expect(art, findsNothing);
+    expect(find.bySemanticsLabel('2D court view'), findsOneWidget);
+    checkSummary();
     await tester.binding.setSurfaceSize(const Size(840, 800));
     await tester.pumpAndSettle();
-    checkCourt();
+    expect(find.byType(CourtFallback), findsOneWidget);
+    checkSummary();
+    await tester.tap(find.text('Show isometric view'));
+    await tester.pumpAndSettle();
+    expect(art, findsOneWidget);
+    checkSummary();
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(art, findsNothing);
+    expect(find.byType(CourtFallback), findsOneWidget);
+    checkSummary();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.binding.setSurfaceSize(const Size(300, 800));
+    await tester.pumpAndSettle();
+    expect(art, findsNothing);
+    expect(find.byType(CourtFallback), findsOneWidget);
+    checkSummary();
+    semantics.dispose();
   });
 
   testWidgets('dashboard switches panes and retains the selected court', (
@@ -751,7 +802,16 @@ void main() {
                 _ => (tile.title! as Text).data,
               },
             ),
-        ['Upcoming matches', 'Court 1', 'suggested', 'start', 'a', 'z', 'Court 2', 'other'],
+        [
+          'Upcoming matches',
+          'Court 1',
+          'suggested',
+          'start',
+          'a',
+          'z',
+          'Court 2',
+          'other',
+        ],
       );
       final upcoming = inSheet(find.byKey(const ValueKey('start')));
       expect(
@@ -831,12 +891,30 @@ void main() {
       expect(find.text('Occupied'), findsOneWidget);
       expect(find.text(teams), findsOneWidget);
       expect(find.text('02:00 elapsed'), findsOneWidget);
+      final art = find.byType(IsometricCourt);
+      for (var index = 0; index < 4; index++) {
+        expect(
+          find.descendant(of: art, matching: find.text('Player $index')),
+          findsOneWidget,
+        );
+      }
+      final courtBoundary = find.descendant(
+        of: art,
+        matching: find.byWidgetPredicate(isCourtPaintBoundary),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        courtBoundary,
+      );
+      final courtPicture = boundary.debugLayer!.firstChild;
+      expect(courtPicture, isNotNull);
       expect(find.text('No players waiting.'), findsOneWidget);
 
       now = now.add(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(find.text('02:01 elapsed'), findsOneWidget);
+      expect(tester.renderObject(courtBoundary), same(boundary));
+      expect(boundary.debugLayer!.firstChild, same(courtPicture));
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -859,6 +937,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Available'), findsOneWidget);
       expect(find.text(teams), findsNothing);
+      expect(
+        find.descendant(of: art, matching: find.text('Player 0')),
+        findsNothing,
+      );
       expect(find.text('03:00 elapsed'), findsNothing);
       expect(find.text('No players waiting.'), findsNothing);
       for (var index = 0; index < 4; index++) {
