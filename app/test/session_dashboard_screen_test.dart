@@ -16,6 +16,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/semantics.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -897,27 +898,23 @@ void main() {
           findsOneWidget,
         );
       }
-      CustomPainter painter() =>
-          (tester
-                      .widget<RepaintBoundary>(
-                        find.descendant(
-                          of: art,
-                          matching: find.byWidgetPredicate(
-                            isCourtPaintBoundary,
-                          ),
-                        ),
-                      )
-                      .child!
-                  as CustomPaint)
-              .painter!;
-      final beforeTick = painter();
+      final courtBoundary = find.descendant(
+        of: art,
+        matching: find.byWidgetPredicate(isCourtPaintBoundary),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        courtBoundary,
+      );
+      final courtPicture = boundary.debugLayer!.firstChild;
+      expect(courtPicture, isNotNull);
       expect(find.text('No players waiting.'), findsOneWidget);
 
       now = now.add(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(find.text('02:01 elapsed'), findsOneWidget);
-      expect(painter().shouldRepaint(beforeTick), isFalse);
+      expect(tester.renderObject(courtBoundary), same(boundary));
+      expect(boundary.debugLayer!.firstChild, same(courtPicture));
 
       await tester.pageBack();
       await tester.pumpAndSettle();
