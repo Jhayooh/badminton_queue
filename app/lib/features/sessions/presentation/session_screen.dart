@@ -11,6 +11,7 @@ import 'session_courts.dart';
 import 'session_dialog.dart';
 import 'session_end.dart';
 import 'session_roster.dart';
+import 'session_statistics_dialog.dart';
 
 class SessionScreen extends ConsumerWidget {
   const SessionScreen({super.key, required this.id});
@@ -73,6 +74,13 @@ class SessionScreen extends ConsumerWidget {
                     ),
                     icon: const Icon(Icons.people_outline),
                     label: const Text('Queue'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => SessionStatisticsDialog(sessionId: id),
+                    ),
+                    child: const Text('Statistics'),
                   ),
                   OutlinedButton(
                     onPressed: () => showDialog<void>(
